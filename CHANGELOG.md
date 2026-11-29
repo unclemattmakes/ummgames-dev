@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.0 (2026-11-29)
+
 - **New: `whenLive(p)` in `runtime/portal/portal-sdk.ts`.** The live SDK behind a portal: `p`
   when it is the SDK, a late stand-in's SDK once its slow init ends, else null. The stand-in's
   `name` reads `'none'` and its `storage` stays `localStorage` until then, so a game that checked
