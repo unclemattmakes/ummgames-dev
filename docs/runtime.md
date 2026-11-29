@@ -685,6 +685,7 @@ The sequencer itself (its tracks, its `queue(step, at)`) stays the game's own. O
 | `synth.ts` | `pitch.ts` | How it sounds: drums, bass, pads, plucks, a lead and stabs on Web Audio. |
 | `mix.ts` | `pitch.ts` | How loud: named buses at levels in dB, a glue, a limiter, a duck under talk. |
 | `voice.ts` | nothing | Recorded lines: bins of mp3 pieces, decoded on demand, one line on the floor at a time. |
+| `samples.ts` | nothing | Generated sound effects: a bin of pieces, a different piece each pick ([sfx.md](sfx.md)). |
 
 **How a sequencer puts them together.** The game's timer calls `advanceSteps`; for each step it
 asks the conductor what plays, finds the step's place in the form, and plays its own patterns:

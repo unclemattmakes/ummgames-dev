@@ -49,6 +49,10 @@
       "types": "./src/voice/index.d.ts",
       "default": "./src/voice/index.mjs"
     },
+    "./sfx": {
+      "types": "./src/sfx/index.d.ts",
+      "default": "./src/sfx/index.mjs"
+    },
     "./stats": {
       "types": "./src/stats/index.d.ts",
       "default": "./src/stats/index.mjs"

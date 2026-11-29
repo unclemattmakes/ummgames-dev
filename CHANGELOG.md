@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **New: `@ummgames/dev/sfx`, generated sound effects and music.** A game's `tools/sfx.mjs` and
+  `tools/music.mjs` become a prompt table, a SKIP list and three paths: `sfxTool` makes
+  `/v1/sound-generation` takes (never remaking a sound that has takes), checks each take's onset,
+  peak and length, has Scribe tag what it hears, and ships every passing take trimmed, sliced into
+  single hits, pitched and peak-matched into one bin with a cues file. `musicTool` makes `/v1/music`
+  takes, splits stems, bakes loops on the beat with an equal-power crossfade, trims stings, and
+  levels each with `master`. The signal functions (`trim`, `slice`, `pitch`, `tempo`, `bakeLoop`,
+  `trimSting`, `peakMatch`, `inspect`) are pure and tested against known signals. See
+  [docs/sfx.md](docs/sfx.md).
+- **New: `runtime/audio/samples.ts`,** the page's half: decode a bin of pieces, pick one other than
+  the last (`nextTake`), an optional `process` hook per piece, and `Samples.rateFor` to play a tuned
+  take in key.
+- **Two findings it carries,** for any game with its own copy: a tempo search that rounds its lag
+  to whole 10 ms hops reads the beat up to 1 BPM off, so a long loop's crossfade lays two bars a
+  beat apart over each other; `tempo` now fits a line through the onsets and holds 0.01 BPM. And a
+  pitch scan that probes only the semitones, unwindowed, can miss a note a few cents off by a
+  semitone; `pitch` scans Hann-windowed in half-bin steps and holds two cents from C4 to C8.
+- **To take it:** nothing changes until a game adopts it ([docs/sfx.md](docs/sfx.md)).
+
 - **New: `runtime/render/bend.ts`, a world bend.** A game draws its flat sim curved (a horizon
   that falls away, a half pipe, a road turned in plan) by writing one rule three ways: GLSL
   (`vec3 bendWorld(vec3 p)`), its uniforms, and the same rule in JavaScript. `installBend(rule)`
