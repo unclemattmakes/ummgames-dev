@@ -102,6 +102,10 @@ describe('serve', () => {
       (await post('/api/answer', { key: q.key, choice: 'yes' }, { Origin: 'https://evil.example' }))
         .status,
     ).toBe(403)
+    expect(
+      (await post('/api/answer', { key: q.key, choice: 'yes' }, { 'Sec-Fetch-Site': 'cross-site' }))
+        .status,
+    ).toBe(403)
     const form = await fetch(`${base}/api/answer`, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },

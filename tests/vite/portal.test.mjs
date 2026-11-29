@@ -6,13 +6,17 @@ import {
   CRAZYGAMES_LIMITS,
   CRAZYGAMES_SDK_URL,
   checkPortalBuild,
+  countNames,
+  leaksOver,
   NO_SELECT_CSS,
   noSelectCss,
   orphanChunks,
   overLimits,
   PORTAL_MODE,
+  PORTAL_NAMES,
   portalAssets,
   portalCheck,
+  portalLeaks,
   portalNoSelect,
   portalPrune,
   portalSdk,
@@ -292,5 +296,70 @@ describe('portalNoSelect', () => {
     expect(noSelectCss('#game')).toBe(NO_SELECT_CSS.replace('body', '#game'))
     expect(() => noSelectCss('body}*{color:red')).toThrow(/bad selector/)
     expect(() => portalNoSelect({ selector: '' })).toThrow(/bad selector/)
+  })
+})
+
+describe('countNames and leaksOver', () => {
+  it('counts whole words only: a property, a key or a string, not part of a longer name', () => {
+    const code =
+      'a.happytime();b={happytime:1};c="CrazyGames";d.happytimes;e.xhappytime;$happytime;happytime$'
+    expect(countNames([code], ['happytime', 'CrazyGames'])).toEqual({ happytime: 2, CrazyGames: 1 })
+    expect(countNames([code, 'p.happytime()'], ['happytime'])).toEqual({ happytime: 3 })
+    expect(countNames(['x'])).toEqual(Object.fromEntries(PORTAL_NAMES.map((n) => [n, 0])))
+  })
+
+  it('names each count over its baseline, a missing name being 0, and each under it', () => {
+    expect(
+      leaksOver({ happytime: 1, midgameAd: 2, CrazyGames: 0 }, { midgameAd: 2, CrazyGames: 3 }),
+    ).toEqual({ rose: ['happytime: 1, baseline 0'], fell: ['CrazyGames: 0, baseline 3'] })
+    expect(leaksOver({ happytime: 0 })).toEqual({ rose: [], fell: [] })
+  })
+})
+
+describe('portalLeaks on the fixture', () => {
+  it('fails a site build that ships the adapter outside if (PORTAL)', async () => {
+    // The portal fixture boots the adapter in every build, so its site build holds the names.
+    await expect(
+      buildFixture({ root: GAME, publicDir: false, plugins: [portalLeaks({ log: false })] }),
+    ).rejects.toThrow(
+      /portal-only names leaked into the site build[\s\S]*midgameAd: \d+, baseline 0/,
+    )
+  })
+
+  it('passes at its baseline, and skips the portal build', async () => {
+    const bare = await buildFixture({ root: GAME, publicDir: false })
+    const scripts = bare.files.filter((f) => f.endsWith('.js')).map((f) => bare.read(f))
+    const baseline = Object.fromEntries(
+      Object.entries(countNames(scripts)).filter(([, n]) => n > 0),
+    )
+    expect(baseline.midgameAd).toBeGreaterThan(0)
+    await buildFixture({
+      root: GAME,
+      publicDir: false,
+      plugins: [portalLeaks({ baseline, log: false })],
+    })
+    await buildFixture({
+      root: GAME,
+      mode: PORTAL_MODE,
+      base: './',
+      publicDir: false,
+      plugins: [portalLeaks({ log: false })],
+    })
+  })
+
+  it('passes a site build with no portal code at a baseline of nothing', async () => {
+    await buildFixture({ publicDir: false, plugins: [portalLeaks({ log: false })] })
+  })
+
+  it('counts the names given in also, and refuses a baseline for a name it does not count', async () => {
+    await expect(
+      buildFixture({
+        root: GAME,
+        publicDir: false,
+        plugins: [portalLeaks({ names: [], also: ['LEVEL'], log: false })],
+      }),
+    ).rejects.toThrow(/LEVEL: \d+, baseline 0/)
+    expect(() => portalLeaks({ baseline: { celebrate: 1 } })).toThrow(/not counted: add it to also/)
+    expect(() => portalLeaks({ baseline: { happytime: -1 } })).toThrow(/whole number/)
   })
 })

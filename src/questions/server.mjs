@@ -13,6 +13,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PERMISSIONS_POLICY } from '../vite/headers.mjs'
+import { foreignRequest } from '../vite/same-origin.mjs'
 import { addEntry, parseQuestions, removeEntry, stamp } from './parse.mjs'
 import { filesIn, reposUnder, scan } from './scan.mjs'
 
@@ -163,9 +164,8 @@ export function serve(opts) {
     }
 
     if (req.method === 'POST') {
-      const origin = req.headers.origin
-      if (origin && !okHosts.has(origin.replace(/^http:\/\//, '')))
-        return json(res, 403, { error: 'wrong origin' })
+      // The Host check above has passed, so a page's Origin must name that same host.
+      if (foreignRequest(req.headers)) return json(res, 403, { error: 'wrong origin' })
       if (!(req.headers['content-type'] ?? '').startsWith('application/json'))
         return json(res, 415, { error: 'json only' })
       /** @type {any} */

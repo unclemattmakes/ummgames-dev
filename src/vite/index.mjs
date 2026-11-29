@@ -45,13 +45,17 @@ export {
   CRAZYGAMES_MOBILE_BYTES,
   CRAZYGAMES_SDK_URL,
   checkPortalBuild,
+  countNames,
+  leaksOver,
   NO_SELECT_CSS,
   noSelectCss,
   orphanChunks,
   overLimits,
   PORTAL_MODE,
+  PORTAL_NAMES,
   portalAssets,
   portalCheck,
+  portalLeaks,
   portalNoSelect,
   portalPrune,
   portalSdk,
@@ -60,6 +64,7 @@ export {
   SITE_FILES,
   stripSiteOnly,
 } from './portal.mjs'
+export { foreignRequest, refuseForeign } from './same-origin.mjs'
 export {
   devSplash,
   injectSplash,

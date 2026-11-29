@@ -170,6 +170,70 @@ describe('init', () => {
     expect(quiet.warn).toHaveBeenCalledWith(expect.stringMatching(/unavailable/), expect.any(Error))
   })
 
+  it('whenLive gives a slow SDK itself once init ends, so its data module can be taken in', async () => {
+    // The stand-in's own storage is localStorage for the session; a game that checked `name` at
+    // boot saw `none` and never reached the cloud save.
+    vi.useFakeTimers()
+    /** @type {() => void} */
+    let finish = () => {}
+    /** @type {Map<string, string>} */
+    const cloud = new Map([['save', '{"day":3}']])
+    const { sdk } = fakeSdk({
+      init: () =>
+        new Promise((ok) => {
+          finish = () => ok(undefined)
+        }),
+      data: {
+        getItem: (/** @type {string} */ k) => cloud.get(k) ?? null,
+        setItem: (/** @type {string} */ k, /** @type {string} */ v) => cloud.set(k, v),
+        removeItem: (/** @type {string} */ k) => cloud.delete(k),
+      },
+    })
+    const made = mod.createPortalSdk(audio(), { sdk, enabled: true, initWaitMs: 50, ...quiet })
+    await vi.advanceTimersByTimeAsync(50)
+    const p = await made
+    const live = mod.whenLive(p)
+    let settled = false
+    void live.then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    finish()
+    const got = await live
+    expect(got).not.toBe(p)
+    expect(got.name).toBe('crazygames')
+    expect(got.storage.getItem('save')).toBe('{"day":3}')
+  })
+
+  it('whenLive is the SDK at once when init was prompt, and null for the stub or a failed init', async () => {
+    const { sdk } = fakeSdk()
+    const p = await mod.createPortalSdk(audio(), { sdk, enabled: true, ...quiet })
+    expect(await mod.whenLive(p)).toBe(p)
+    expect(await mod.whenLive(null)).toBeNull()
+    expect(await mod.whenLive(mod.NO_PORTAL)).toBeNull()
+
+    vi.useFakeTimers()
+    /** @type {(e: Error) => void} */
+    let fail = () => {}
+    const slow = fakeSdk({
+      init: () =>
+        new Promise((_, no) => {
+          fail = no
+        }),
+    })
+    const made = mod.createPortalSdk(audio(), {
+      sdk: slow.sdk,
+      enabled: true,
+      initWaitMs: 50,
+      ...quiet,
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    const live = mod.whenLive(await made)
+    fail(new Error('blocked'))
+    expect(await live).toBeNull()
+  })
+
   it('plays on when init rejects, or the SDK says it is disabled', async () => {
     const failing = fakeSdk({ init: () => Promise.reject(new Error('blocked')) })
     expect(await mod.createPortalSdk(audio(), { sdk: failing.sdk, enabled: true, ...quiet })).toBe(

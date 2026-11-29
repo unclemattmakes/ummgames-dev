@@ -11,9 +11,12 @@
  * - `portalCheck` reads the written folder and fails the build when it breaks the portal's
  *   upload rules: the file and size limits, `index.html` at the top, relative URLs, no source
  *   maps and no site-only files.
+ * - `portalLeaks`, in the site build, fails when its scripts hold more portal-only names than a
+ *   baseline: portal code that `if (PORTAL)` did not fold away.
  *
- * Every plugin applies to `vite build` only. A game adds them when the mode is its portal mode:
- * `...(mode === PORTAL_MODE ? [portalSdk(), portalPrune(), portalSiteOnly(), portalCheck()] : [])`.
+ * Every plugin applies to `vite build` only. A game adds them when the mode is its portal mode,
+ * and `portalLeaks` to the site build:
+ * `...(mode === PORTAL_MODE ? [portalSdk(), portalPrune(), portalSiteOnly(), portalCheck()] : [portalLeaks()])`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -351,6 +354,123 @@ export function portalCheck(options = {}) {
       if (report.problems.length > 0) {
         this.error(`the portal build breaks the portal's rules:\n  ${report.problems.join('\n  ')}`)
       }
+    },
+  }
+}
+
+/**
+ * Names only a portal build should carry: CrazyGames' SDK and its calls, and the adapter's calls
+ * that only mean something on a portal. Each survives minifying, as a property name or a string,
+ * so a site build that still holds one has kept portal code `if (PORTAL)` should have folded away.
+ */
+export const PORTAL_NAMES = Object.freeze([
+  'CrazyGames',
+  'crazygames',
+  'requestAd',
+  'happytime',
+  'midgameAd',
+  'rewardedAd',
+  'hasAdblock',
+  'loadingStart',
+  'loadingStop',
+  'gameplayStart',
+  'gameplayStop',
+  'setGameplay',
+  'instantMultiplayer',
+  'inviteRoom',
+  'inviteLink',
+  'onJoinRoom',
+  'updateRoom',
+  'leftRoom',
+])
+
+/** @param {string} s */
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * How often each name stands as a whole word (not inside a longer identifier) in `texts`.
+ * @param {readonly string[]} texts
+ * @param {readonly string[]} [names]
+ * @returns {Record<string, number>}
+ */
+export function countNames(texts, names = PORTAL_NAMES) {
+  /** @type {Record<string, number>} */
+  const counts = {}
+  for (const name of names) {
+    const re = new RegExp(`(?<![\\w$])${escapeRe(name)}(?![\\w$])`, 'g')
+    let n = 0
+    for (const t of texts) n += t.match(re)?.length ?? 0
+    counts[name] = n
+  }
+  return counts
+}
+
+/**
+ * The names whose count rose over the baseline (a name the baseline leaves out has 0), and those
+ * that fell under it, each as a line of the build's message.
+ * @param {Readonly<Record<string, number>>} counts
+ * @param {Readonly<Record<string, number>>} [baseline]
+ * @returns {{ rose: string[], fell: string[] }}
+ */
+export function leaksOver(counts, baseline = {}) {
+  /** @type {string[]} */
+  const rose = []
+  /** @type {string[]} */
+  const fell = []
+  for (const [name, n] of Object.entries(counts)) {
+    const was = baseline[name] ?? 0
+    if (n > was) rose.push(`${name}: ${n}, baseline ${was}`)
+    else if (n < was) fell.push(`${name}: ${n}, baseline ${was}`)
+  }
+  return { rose, fell }
+}
+
+/**
+ * Fail a site build whose scripts hold more portal-only names than its baseline. A byte-for-byte
+ * compare of two site builds cannot tell a pure code move (which minifies differently) from portal
+ * code leaking past `if (PORTAL)`; this counts the names that only portal code uses. The portal
+ * build itself is skipped. A count under the baseline is printed, so the baseline can come down.
+ * @param {{ names?: readonly string[], also?: readonly string[], baseline?: Readonly<Record<string, number>>, log?: boolean }} [options]
+ * @returns {import('vite').Plugin}
+ */
+export function portalLeaks(options = {}) {
+  const { names = PORTAL_NAMES, also = [], baseline = {}, log = true } = options
+  const counted = [...new Set([...names, ...also])]
+  const unknown = Object.keys(baseline).filter((k) => !counted.includes(k))
+  if (unknown.length > 0)
+    throw new Error(
+      `portal-leaks: the baseline names ${unknown.join(', ')}, which is not counted: add it to also`,
+    )
+  for (const [k, v] of Object.entries(baseline))
+    if (!Number.isInteger(v) || v < 0)
+      throw new Error(`portal-leaks: the baseline for ${k} must be a whole number, got ${v}`)
+  let portal = false
+  return {
+    name: 'umm:portal-leaks',
+    apply: 'build',
+    configResolved(config) {
+      portal = config.mode === PORTAL_MODE
+    },
+    generateBundle(_options, bundle) {
+      if (portal) return
+      /** @type {string[]} */
+      const texts = []
+      for (const o of Object.values(bundle)) {
+        if (o.type === 'chunk') texts.push(o.code)
+        else if (/\.m?js$/.test(o.fileName) && typeof o.source === 'string') texts.push(o.source)
+      }
+      const counts = countNames(texts, counted)
+      const { rose, fell } = leaksOver(counts, baseline)
+      const total = Object.values(counts).reduce((a, b) => a + b, 0)
+      const was = Object.values(baseline).reduce((a, b) => a + b, 0)
+      if (log) this.info(`${total} portal-only names in the site's scripts, baseline ${was}`)
+      if (fell.length > 0)
+        this.warn(`fewer portal-only names than the baseline; lower it:\n  ${fell.join('\n  ')}`)
+      if (rose.length > 0)
+        this.error(
+          `portal-only names leaked into the site build (code outside if (PORTAL), or a key or ` +
+            `string naming a portal call):\n  ${rose.join('\n  ')}`,
+        )
     },
   }
 }

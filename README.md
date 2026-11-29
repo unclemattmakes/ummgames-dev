@@ -130,7 +130,8 @@ export default defineConfig({
 
 **More plugins.** Licences, the app icon and a share card are plugins too, and so is the
 loading splash's page side: `devSplash({ game })` writes its markup into `index.html` and
-serves the brand portrait, so a game keeps neither.
+serves the brand portrait, so a game keeps neither. `refuseForeign(req, res)` guards a game's own
+dev write endpoints against other sites' pages.
 
 `@ummgames/dev/testing` has `headersFor(dist, pathname)`, which reads the headers Cloudflare
 Pages would send from a build's `_headers`. See [docs/build.md](docs/build.md). It also has
@@ -141,7 +142,8 @@ Pages would send from a build's `_headers`. See [docs/build.md](docs/build.md). 
 `portalSiteOnly` and `portalCheck` makes a folder CrazyGames takes as it is. `runtime/portal/` is
 the SDK adapter the game calls, and `fakePortal` in `@ummgames/dev/testing` runs the build in
 Playwright as the portal does. `umm-dev portal check` runs it in Chrome with the game's own
-steps and gives a verdict. See [docs/portal.md](docs/portal.md).
+steps and gives a verdict. `portalLeaks` fails a site build that holds more portal-only names
+than its baseline. See [docs/portal.md](docs/portal.md).
 
 ## Presets
 

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **New: `whenLive(p)` in `runtime/portal/portal-sdk.ts`.** The live SDK behind a portal: `p`
+  when it is the SDK, a late stand-in's SDK once its slow init ends, else null. The stand-in's
+  `name` reads `'none'` and its `storage` stays `localStorage` until then, so a game that checked
+  `name` at boot never reached a slow SDK's cloud save. See
+  [docs/portal.md](docs/portal.md#saves).
+- **To take it:** a game with an untouched copy runs
+  `umm-dev copy portal/portal-sdk.ts --to <its path>`, then takes in the save from
+  `ready.then(whenLive)`.
+
+- **New: `foreignRequest` and `refuseForeign` in `@ummgames/dev/vite`,** for a game's own dev
+  write endpoints (a level save, a tuning save, a build button). Any page in another tab can POST
+  to `localhost` without a preflight; these refuse a request whose `Sec-Fetch-Site` is not
+  `same-origin` or `none`, or whose `Origin` is not the request's own `Host`, with a 403. A
+  request with neither header (curl, a script) passes. `umm-dev questions` now uses the same
+  rule, so it also refuses a cross-site `Sec-Fetch-Site`. See
+  [docs/build.md](docs/build.md#refuseforeignreq-res-a-dev-servers-write-endpoints).
+- **New: `portalLeaks()`, for the site build.** It counts portal-only names (`PORTAL_NAMES`:
+  CrazyGames' SDK calls and the adapter's portal-only calls, plus any in `also`) in every script
+  of the site build and fails the build when a count is over its `baseline`. A byte-for-byte
+  compare of two site builds cannot tell a code move from portal code leaking past
+  `if (PORTAL)`; property names, keys and strings survive minifying, so a count can. The portal
+  build is skipped. `countNames` and `leaksOver` are the pure parts. See
+  [docs/portal.md](docs/portal.md#portalleaksoptions).
+- **To take them:** a game with its own copy of the same-origin guard imports it from
+  `@ummgames/dev/vite` and deletes the copy. A game with a portal build adds `portalLeaks()` to
+  its site build's plugins, builds once to read the counts, and sets `baseline`.
+
 - **New: `@ummgames/dev/sfx`, generated sound effects and music.** A game's `tools/sfx.mjs` and
   `tools/music.mjs` become a prompt table, a SKIP list and three paths: `sfxTool` makes
   `/v1/sound-generation` takes (never remaking a sound that has takes), checks each take's onset,

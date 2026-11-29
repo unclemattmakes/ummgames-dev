@@ -28,6 +28,7 @@ import { defineConfig } from 'vite'
 import {
   PORTAL_MODE,
   portalCheck,
+  portalLeaks,
   portalPrune,
   portalSdk,
   portalSiteOnly,
@@ -37,7 +38,9 @@ export default defineConfig(({ mode }) => {
   const portal = mode === PORTAL_MODE
   return {
     base: portal ? './' : '/',
-    plugins: portal ? [portalSdk(), portalPrune(), portalSiteOnly(), portalCheck()] : [],
+    plugins: portal
+      ? [portalSdk(), portalPrune(), portalSiteOnly(), portalCheck()]
+      : [portalLeaks()],
     build: { outDir: portal ? 'dist-portal' : 'dist', sourcemap: !portal },
   }
 })
@@ -363,6 +366,57 @@ class or an id (`.name-entry { user-select: text }`) wins over it.
 plugins: [portalSdk(), portalNoSelect(), portalPrune(), portalSiteOnly(), portalCheck()]
 ```
 
+## `portalLeaks(options)`
+
+```ts
+portalLeaks(options?: PortalLeaksOptions): Plugin
+```
+
+**For the site build.** `if (PORTAL)` folds portal code away in the site build, so a change made
+for the portal should leave the site's scripts as they were. Comparing two site builds byte for
+byte cannot show that once any code moves, because moved code minifies differently. This counts
+the names only portal code uses (CrazyGames' SDK and its calls, and the adapter's portal-only
+calls) in every script of the site build, and fails the build when any count is over its
+baseline. Property names, object keys and strings survive minifying, so they show what local
+names cannot. It does nothing in the portal build.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `names` | `readonly string[]` | `PORTAL_NAMES` | The names counted. |
+| `also` | `readonly string[]` | `[]` | More names to count, such as the game's own portal-only keys. |
+| `baseline` | `Record<string, number>` | `{}` | Each name's count the site build may hold. A name left out may hold none. A baseline for a name not counted throws. |
+| `log` | `boolean` | `true` | Print the total against the baseline. |
+
+`PORTAL_NAMES` is `CrazyGames`, `crazygames`, `requestAd`, `happytime`, `midgameAd`,
+`rewardedAd`, `hasAdblock`, `loadingStart`, `loadingStop`, `gameplayStart`, `gameplayStop`,
+`setGameplay`, `instantMultiplayer`, `inviteRoom`, `inviteLink`, `onJoinRoom`, `updateRoom` and
+`leftRoom`. A name counts as a whole word: `.happytime(`, `happytime:` and `"happytime"` count;
+`happytimes` does not.
+
+```js
+plugins: portal
+  ? [portalSdk(), portalPrune(), portalSiteOnly(), portalCheck()]
+  : [portalLeaks({ baseline: { CrazyGames: 4 } })],
+```
+
+**When it works,** the site build prints one line:
+
+```
+[plugin umm:portal-leaks] 4 portal-only names in the site's scripts, baseline 4
+```
+
+**When a name leaks,** the build fails with each name over its baseline:
+
+```
+portal-only names leaked into the site build (code outside if (PORTAL), or a key or string naming a portal call):
+  happytime: 1, baseline 0
+```
+
+**Setting the baseline.** Build once with `baseline: {}`; the error lists every count. A name the
+site build holds on purpose (a credits line naming the portal, say) goes in with its count. Every
+other name should be 0: find what holds it and guard it. A count under the baseline warns
+`fewer portal-only names than the baseline; lower it`, so the baseline follows the code down.
+
 ## Constants and pure functions
 
 | Export | What it is |
@@ -379,13 +433,16 @@ plugins: [portalSdk(), portalNoSelect(), portalPrune(), portalSiteOnly(), portal
 | `checkPortalBuild(dir, options?)` | `{ files, bytes, mobile, problems }` for a written folder; takes `portalCheck`'s `limits` and `attribute`. |
 | `NO_SELECT_CSS` | The rule `portalNoSelect` adds, for `body`. |
 | `noSelectCss(selector?)` | The same rule for another selector. |
+| `PORTAL_NAMES` | The names `portalLeaks` counts by default. |
+| `countNames(texts, names?)` | Each name's whole-word count over the texts. |
+| `leaksOver(counts, baseline?)` | `{ rose, fell }`: each name over and under its baseline, as `<name>: <count>, baseline <n>`. |
 
 ## Runtime: `runtime/portal/`
 
 | File | Exports |
 |---|---|
 | `build-target.ts` | `PORTAL`, `PORTAL_MODE` |
-| `portal-sdk.ts` | `createPortalSdk`, `latePortal`, `NO_PORTAL`, `localStore`, `roomFromParams`, `INIT_WAIT_MS`, `AD_START_WAIT_MS`, `ROOM_CODE`, and the types `PortalSdk`, `PortalSdkOptions`, `PortalSettings`, `PortalStorage`, `CrazySdk`, `CrazyAdError` |
+| `portal-sdk.ts` | `createPortalSdk`, `latePortal`, `whenLive`, `NO_PORTAL`, `localStore`, `roomFromParams`, `INIT_WAIT_MS`, `AD_START_WAIT_MS`, `ROOM_CODE`, and the types `PortalSdk`, `PortalSdkOptions`, `PortalSettings`, `PortalStorage`, `CrazySdk`, `CrazyAdError` |
 
 `portal-sdk.ts` imports `./build-target`, so the two files live in the same folder.
 
@@ -441,8 +498,10 @@ createPortalSdk(audio: { setMuted(muted: boolean): void }, options?: PortalSdkOp
   plays on at once. The stand-in acts as the stub until `init()` resolves, then hands every call
   to the SDK and replays what it missed: `loadingStart`, `loadingStop` if boot already sent it,
   `gameplayStart` if the player is playing, the feedback context, and the listeners. Ads asked
-  for before then are no-shows, and saves stay in `localStorage` for the session. If `init()`
-  then fails, it stays the stub. `latePortal(ready, warn)` is this stand-in on its own.
+  for before then are no-shows, and the stand-in's own `storage` stays `localStorage` for the
+  session. If `init()` then fails, it stays the stub. `latePortal(ready, warn)` is this stand-in
+  on its own. Its `name` reads `'none'` until the hand-over, so wait on `whenLive` (below) for
+  anything that needs the SDK itself, such as the cloud save.
   CrazyGames' own QA preview took 7 to 9 s to init on 2026-11-13, with an ad blocker on; before
   0.12.1 a 5 s cut-off dropped the SDK, and the portal heard no event at all.
 - **`NO_PORTAL`,** a frozen stub that does nothing, otherwise. That covers dev, the site build,
@@ -542,6 +601,20 @@ and keeps a guest's data in `localStorage`. Without the module (the stub, an old
 submitted without "Progress Save"), or when a call to it throws, it uses `localStorage` itself.
 CrazyGames caps a game's data at 1 MB as JSON. A Full Launch with accounts needs saves to go
 through here; a Basic Launch does not.
+
+**A slow init brings the cloud save late.** The late stand-in's `storage` is `localStorage`, so
+a game that reads `p.name` once at boot keeps a player's progress local all session. Wait on
+`whenLive(p)` instead: it resolves to `p` itself when `p` is the SDK, to the SDK once a late
+stand-in's init ends, and to null for the stub or an init that failed. Take in the save then:
+
+```ts
+const ready = createPortalSdk(audio)
+void ready.then(whenLive).then((live) => {
+  if (live) progress.adopt(live.storage) // merge what the cloud holds, then write there
+})
+```
+
+Merge rather than replace: the player may have played for a while on the local save.
 
 ## Testing with the fake portal
 
@@ -881,7 +954,7 @@ process.exit(result.ok ? 0 : 1)
 
 ## How it works
 
-- **Build only.** All six plugins set `apply: 'build'`. The dev server has no SDK script, keeps
+- **Build only.** All seven plugins set `apply: 'build'`. The dev server has no SDK script, keeps
   every marked element, copies nothing and checks nothing.
 - **The mode is the switch.** The Vite config adds the plugins when `mode === PORTAL_MODE`, and
   `build-target.ts` reads the same mode. Any other mode gives a site build with the stub adapter.
@@ -892,6 +965,8 @@ process.exit(result.ok ? 0 : 1)
 - **`portalAssets`** emits its files in `generateBundle`.
 - **`portalCheck`** runs in `writeBundle`, after the files and any `publicDir` copies are on
   disk, and reads the folder itself.
+- **`portalLeaks`** runs in `generateBundle`, after minifying, over every chunk's code and every
+  `.js` asset. It skips the build when the mode is `PORTAL_MODE`.
 - **The adapter** reads `window.CrazyGames.SDK` once, races `init()` against `initWaitMs`, and
   checks `environment`. It reads the settings, the device, the locale and the invite once, and
   listens for settings changes. After that each call goes straight to the SDK inside a `try`.
@@ -922,6 +997,8 @@ process.exit(result.ok ? 0 : 1)
 | `<n> files (limit 1500)` or `<x> MB (limit 50.0 MB)` | The folder breaks CrazyGames' limits. `dist-portal/` is still written. | Cut files or bytes. Do not upload that build. |
 | `index.html: /assets/... is root-absolute (set base: './')` | The portal build has `base: '/'`. | `base: portal ? './' : '/'`. |
 | `index.html: /<file> is root-absolute` with `base: './'` set | `publicDir` is off, so Vite leaves a link to a public file as written. | Write the link relative, or rewrite it with `transformIndexHtml` in the portal config. See [`portalAssets`](#portalassetsoptions). |
+| `portal-only names leaked into the site build` | Portal code outside `if (PORTAL)`, or a key or string naming a portal call that the site build keeps (a deps object's `happytime: ...` key survives even when its value is guarded). | Guard the call; rename a key to the game's own word (`celebrate`). Raise the baseline only for a name the site build holds on purpose. |
+| `portal-leaks: the baseline names <name>, which is not counted` | A typo, or a name not in `names`. | Fix it, or add the name to `also`. |
 | The site bundle still holds the adapter | The game's glue is an object the code writes to, so the bundler keeps it. | Make the glue plain exported functions. See [Where the adapter goes](#where-the-adapter-goes). |
 | `<file>.map: a source map (set build.sourcemap: false)` | Source maps are on in the portal build. | `sourcemap: !portal`. |
 | `_headers: a site file the portal ignores`, or `<file>: a dotfile` | `publicDir` is on and `public/` holds site files, or `headers()` is in the portal build. | Drop `headers()` from the portal build; turn `publicDir` off and list files with `portalAssets` and `publicFiles`. |
@@ -975,4 +1052,5 @@ process.exit(result.ok ? 0 : 1)
   3. `umm-dev portal check` ends `portal check: ok`, inside `umm-dev gpu run`, and its stills
      show the game, not a blank frame. The fake-portal spec passes, with `elsewhere` empty.
   4. `umm-dev drift` lists one copy of each adapter file.
-  5. The upload is the folder's contents, `index.html` at the top.
+  5. The site build passes `portalLeaks` with the baseline it had before your change.
+  6. The upload is the folder's contents, `index.html` at the top.

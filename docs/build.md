@@ -460,6 +460,47 @@ devSplash({
 plugins: [devSplash({ portrait: false, css: false })]
 ```
 
+## `refuseForeign(req, res)`: a dev server's write endpoints
+
+A game's own dev plugins often write: an editor saves a level, a tuning panel saves its numbers,
+a button starts a build. Any page open in another tab of the same browser can POST to
+`localhost` too. A cross-site `fetch` with a text body needs no preflight, so the browser sends
+it and only hides the answer, and the file is already written. Put `refuseForeign` first in every
+handler that writes or starts something:
+
+```ts
+import { refuseForeign } from '@ummgames/dev/vite'
+
+export function levelSave(): Plugin {
+  return {
+    name: 'level-save',
+    configureServer(server) {
+      server.middlewares.use('/__save-level', (req, res) => {
+        if (refuseForeign(req, res)) return
+        // read the body and write the file
+      })
+    },
+  }
+}
+```
+
+| Export | What it does |
+|---|---|
+| `foreignRequest(headers)` | Why the request is refused, such as `foreign origin https://evil.test` or `cross-site request (sec-fetch-site: cross-site)`; null when it may write. |
+| `refuseForeign(req, res)` | Answers `403` with `refused: <why>` and returns true for a foreign request; returns false and writes nothing otherwise. |
+
+**The rule.**
+- `Sec-Fetch-Site` other than `same-origin` or `none` is refused.
+- `Origin` whose host differs from the request's `Host`, case aside, is refused. So is
+  `Origin: null` (a sandboxed frame, a `file://` page).
+- A request with neither header passes: no browser page sent it (curl, a script, a test).
+- The page's own requests pass on any host it was opened on (`localhost:5173`, or the machine's
+  LAN address), because `Origin` is compared with `Host`, not with a list.
+
+**`Host` is not checked here.** Vite's `server.allowedHosts` already refuses a `Host` it does not
+know, which closes DNS rebinding. A server outside Vite checks `Host` itself first, as
+`umm-dev questions` does.
+
 ## Helpers and constants
 
 Each plugin's logic is exported for tests and scripts.

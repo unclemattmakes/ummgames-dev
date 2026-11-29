@@ -116,6 +116,42 @@ export declare function checkPortalBuild(dir: string, options?: PortalCheckOptio
  */
 export declare function portalCheck(options?: PortalCheckOptions & { log?: boolean }): Plugin
 
+/**
+ * Names only a portal build should carry: CrazyGames' SDK and its calls, and the adapter's calls
+ * that only mean something on a portal (`happytime`, `midgameAd`, `setGameplay` and the rest).
+ */
+export declare const PORTAL_NAMES: readonly string[]
+/** How often each name stands as a whole word (not inside a longer identifier) in `texts`. */
+export declare function countNames(
+  texts: readonly string[],
+  names?: readonly string[],
+): Record<string, number>
+/**
+ * The names whose count rose over the baseline (a name it leaves out has 0) and those that fell
+ * under it, each as `<name>: <count>, baseline <n>`.
+ */
+export declare function leaksOver(
+  counts: Readonly<Record<string, number>>,
+  baseline?: Readonly<Record<string, number>>,
+): { rose: string[]; fell: string[] }
+
+export interface PortalLeaksOptions {
+  /** The names counted. Default `PORTAL_NAMES`. */
+  names?: readonly string[]
+  /** More names to count beside `names`, such as the game's own portal-only keys. Default none. */
+  also?: readonly string[]
+  /** Each name's count the site build may hold; a name left out may hold none. Default `{}`. */
+  baseline?: Readonly<Record<string, number>>
+  /** Print the total against the baseline. Default true. */
+  log?: boolean
+}
+/**
+ * Fail a site build whose scripts hold more portal-only names than its baseline: portal code that
+ * `if (PORTAL)` did not fold away. Warns when a count falls under the baseline. Skips the portal
+ * build. Throws on a baseline name that is not counted. Build only.
+ */
+export declare function portalLeaks(options?: PortalLeaksOptions): Plugin
+
 // ── Cloudflare Pages files (docs/build.md) ───────────────────────────────────
 
 /** `'_headers'`, the file Cloudflare Pages reads. */
@@ -213,6 +249,22 @@ export interface NotFoundOptions {
 export declare function notFoundHtml(options?: NotFoundOptions): string
 /** Emit `404.html` at the top of the build output. Build only. */
 export declare function notFoundPage(options?: NotFoundOptions): Plugin
+
+// ── A dev server's write endpoints (docs/build.md) ───────────────────────────
+
+/**
+ * Why a request is refused as cross-site, or null when it may write. Refused: a `Sec-Fetch-Site`
+ * other than `same-origin` or `none`, and an `Origin` (or `null`) whose host is not the request's
+ * own `Host`. A request with neither header passes: no browser page sent it.
+ */
+export declare function foreignRequest(
+  headers: import('node:http').IncomingHttpHeaders,
+): string | null
+/** Answer 403 with `refused: <why>` and return true for a foreign request; else return false. */
+export declare function refuseForeign(
+  req: import('node:http').IncomingMessage,
+  res: import('node:http').ServerResponse,
+): boolean
 
 // ── Licences ─────────────────────────────────────────────────────────────────
 

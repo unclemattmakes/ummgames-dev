@@ -167,7 +167,9 @@ overtakes the answer it undoes. A save that fails puts the card back.
 
 **Safety.** The server listens on 127.0.0.1 only. It answers only a `Host` of `localhost`,
 `127.0.0.1` or `[::1]` on its own port, which stops DNS rebinding. A write must be a JSON POST, and
-one with an `Origin` must come from the page itself, so another site cannot post a form to it. A
+one with an `Origin` or a `Sec-Fetch-Site` must come from the page itself (`foreignRequest`,
+[build.md](build.md#refuseforeignreq-res-a-dev-servers-write-endpoints)), so another site cannot
+post a form to it. A
 linked file opens only if it is inside its repo, outside `.git`, and text (`.md`, `.txt`, `.json`,
 `.yaml`, `.toml`, `.csv`, `.log`). Every response sends the kit's security headers (without
 HSTS, since this is plain http on loopback) and a strict Content-Security-Policy.

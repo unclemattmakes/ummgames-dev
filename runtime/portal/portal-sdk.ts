@@ -282,7 +282,8 @@ function readSettings(raw: Partial<PortalSettings> | null | undefined): PortalSe
  * gives the live portal, then hands every call over. At the hand-over it replays what the portal
  * missed: `loadingStop` if boot already sent it, `gameplayStart` if the player is playing, the
  * feedback context, and the settings and join-room listeners. Ads before then are no-shows.
- * Saves stay in `localStorage` for the whole session, so nothing written early is lost by a switch.
+ * Its own `storage` stays `localStorage` for the whole session, so nothing written early is lost by
+ * a switch; the game reaches the portal's data module through `whenLive` and takes it in then.
  * `ready` resolving null (init failed, or the SDK is disabled) leaves it the stub for good.
  */
 export function latePortal(
@@ -318,7 +319,7 @@ export function latePortal(
     },
     (e) => warn('late SDK hand-over failed', e),
   )
-  return {
+  const standIn: PortalSdk = {
     get name() {
       return live ? live.name : 'none'
     },
@@ -374,6 +375,29 @@ export function latePortal(
     inviteLink: (code) => (live ? live.inviteLink(code) : Promise.resolve(null)),
     username: () => (live ? live.username() : Promise.resolve(null)),
   }
+  lateReady.set(
+    standIn,
+    ready.then(
+      (p) => p,
+      () => null,
+    ),
+  )
+  return standIn
+}
+
+/** Each late stand-in's live portal, once its slow init ends (null if it never does). */
+const lateReady = /* @__PURE__ */ new WeakMap<PortalSdk, Promise<PortalSdk | null>>()
+
+/**
+ * The live portal behind `p`, for what must reach the SDK itself, such as the save's data module:
+ * `p` when it is the SDK, the late stand-in's SDK once its slow init ends, else null (the stub, or
+ * an init that failed). A stand-in's name reads `none` until the hand-over, so a caller that only
+ * checks `p.name` at boot never takes in a slow SDK's cloud save: wait on this instead.
+ */
+export function whenLive(p: PortalSdk | null): Promise<PortalSdk | null> {
+  if (!p) return Promise.resolve(null)
+  if (p.name === 'crazygames') return Promise.resolve(p)
+  return lateReady.get(p) ?? Promise.resolve(null)
 }
 
 /**
