@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **docs/playtest.md and `src/playtest/cast.mjs` no longer quote target conversion and Day 1
+  figures.** The archetypes are still judgement; nothing about them changed.
+
 ## 0.18.0 (2026-11-29)
 
 - **New: `whenLive(p)` in `runtime/portal/portal-sdk.ts`.** The live SDK behind a portal: `p`

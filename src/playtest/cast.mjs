@@ -13,8 +13,7 @@ import { mulberry32, range, within } from './rng.mjs'
 
 /**
  * Seven archetypes of a web portal's audience: young, casual, often on a school laptop or a phone.
- * Weights and ranges are judgement, set so a game like ours converts near 50% on desktop and 35%
- * on mobile with Day 1 near 3%. `coreAt` and `coreNever` time the game's core verb (the first
+ * Weights and ranges are judgement. `coreAt` and `coreNever` time the game's core verb (the first
  * thing a player must find); a game whose core verb is much easier or harder overrides them.
  * @type {readonly Archetype[]}
  */

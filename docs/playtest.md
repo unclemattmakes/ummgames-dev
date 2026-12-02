@@ -14,10 +14,9 @@ Two probes ask the sim alone, with no attention model:
 **The game is real; the people are invented.** Where the sim says something (run lengths, dead
 stretches, which verb keeps a run alive), it is a fact about the build. Where the attention model
 says something (conversion, playtime, Day 1), it is a comparison between beats and between kinds
-of player, never a forecast of a portal's dashboard. The archetypes and the model are judgement,
-set so a game like ours converts near 50% on desktop and 35% on mobile with Day 1 near 3%. It
-does not see the look, the sound, the feel of a drag on glass, whether words on screen are read,
-or frame hitches. Only real play and real stats judge those.
+of player, never a forecast of a portal's dashboard. The archetypes and the model are judgement.
+It does not see the look, the sound, the feel of a drag on glass, whether words on screen are
+read, or frame hitches. Only real play and real stats judge those.
 
 | Part | What it is |
 |---|---|
