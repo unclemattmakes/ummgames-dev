@@ -42,11 +42,11 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
   capture `expect`. Fix the cause, or stop and ask.
 - Remove worktrees with `umm-dev worktree remove <name>`, never with rm -rf. It refuses when work
   would be lost; read why before passing --force.
-- Questions for the person go in `docs/QUESTIONS.md`, one list item each: a bold question, the
-  context, then a sentence starting "Recommend". They answer with `umm-dev questions`, which
-  writes `ANSWERS.md` beside it. At the start of a session, fold each entry there into the
-  decision log in its words, dated; remove the question; delete the entry; commit. Format and
-  rules: the kit's docs/answering.md.
+- There is no questions file. A call that is private and undoable, make on your recommendation
+  and log in the decision log as "taken on the rec". Ask the person in chat only for what needs
+  them; in an unattended run, put it at the top of the final report. A repo that still has a
+  `docs/QUESTIONS.md` retires it: fold `ANSWERS.md` into the decision log, take the rec on the
+  open questions, ask the rest in chat, delete both files.
 - The kit tracks `main`. Updating it is its own change: `pnpm update @ummgames/dev`, read the
   kit's CHANGELOG.md since the old version, then run `umm-dev drift` and follow docs/upgrading.md.
 ```

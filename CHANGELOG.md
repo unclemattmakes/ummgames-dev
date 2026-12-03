@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Questions files are retired** (Matt, 2026-12-03). The agents' paste block in
+  [docs/agents.md](docs/agents.md) now says: no questions file; take the rec on private, undoable
+  calls and log it; ask in chat for the rest. `umm-dev questions` stays, to list an old file's
+  contents while a repo retires it.
+- **To take it:** replace the questions line in the game's CLAUDE.md with the new one.
+
 - **docs/playtest.md and `src/playtest/cast.mjs` no longer quote target conversion and Day 1
   figures.** The archetypes are still judgement; nothing about them changed.
 

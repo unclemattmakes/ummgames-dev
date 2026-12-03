@@ -1,5 +1,10 @@
 # Questions: answering what agents ask
 
+**Retired 2026-12-03.** Agents no longer keep questions files (Matt: "it leads to a massive
+pileup that goes unread"). They take the rec on private, undoable calls and ask in chat for the
+rest; see the paste block in [agents.md](agents.md). The command stays so a repo can list what
+its old file still holds while it retires it. Do not start a new questions file.
+
 Agents working in a repo keep a questions file for the person who makes the calls: one line per
 open question, each with a recommendation. Read as a document, a long one is slow to answer, and
 the answers end up in chat where the next session cannot see them. `umm-dev questions` turns every
