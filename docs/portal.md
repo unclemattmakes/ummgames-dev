@@ -133,10 +133,10 @@ marked line:
 
 **6. Test it** in the fake portal: see [Testing with the fake portal](#testing-with-the-fake-portal).
 
-**7. Upload it.** `dist-portal/` is the upload: `index.html` sits at its top. Drag the folder's
-contents into CrazyGames' developer portal, or zip them so `index.html` is at the zip's top. A zip
-made from the folder itself (Windows' "Send to, Compressed folder" on `dist-portal`) puts
-everything one level down, and the game will not load.
+**7. Upload it.** `dist-portal/` is the upload: `index.html` sits at its top. Select everything
+inside it, `index.html` and every folder beside it, and drag them together into the upload area
+of CrazyGames' developer portal. **The portal takes no zip:** upload the files themselves, not an
+archive of them.
 
 ## `portalSdk(options)`
 

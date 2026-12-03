@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **docs/portal.md: the upload is the files, never a zip** (Matt, 2026-12-03: "the portal doesn't
+  accept a zip"). Step 7 had offered a zip of `dist-portal/`'s contents. It now says to drag
+  everything inside `dist-portal/` into the upload area together.
+- **To take it:** a game with its own zip command for the upload can drop it.
+
 - **Questions files are retired** (Matt, 2026-12-03). The agents' paste block in
   [docs/agents.md](docs/agents.md) now says: no questions file; take the rec on private, undoable
   calls and log it; ask in chat for the rest. `umm-dev questions` stays, to list an old file's
