@@ -3,7 +3,7 @@
 Code that ships inside a game's build lives in `runtime/`, as TypeScript: the perf HUD, the dev
 command bar, the gamepad profiles and stick shaping, the loading splash, the pure core of a
 procedural music sequencer and its instruments, a sim's seeded random numbers, deterministic math
-and fixed step, a three.js draw-call baker and world bend, the security headers a site Worker sends, and a web portal's SDK adapter. It is
+and fixed step, a three.js draw-call baker and world bend, a documentary camera that directs itself, the security headers a site Worker sends, and a web portal's SDK adapter. It is
 **copied**, not linked. `umm-dev copy` writes a file into the game with a header on line 1, and from then on
 the copy is the game's to change. `umm-dev drift` reports how far each copy has moved from the
 version it came from, and how far the installed version has moved since. Reach for it when a game
@@ -1216,6 +1216,14 @@ game must depend on. It has its own section in [perf.md](perf.md#runtimerenderba
 point in the scene is drawn) in GLSL and in JavaScript; the file puts it into three's vertex
 chunk, hands its uniforms to every program, keeps marked materials straight, and finds a press
 on the bent ground. It imports `three`. It has its own page: [bend.md](bend.md).
+
+## `runtime/director/`
+
+A documentary camera with nobody at the controls: an editor that picks each shot and its length
+(`director.ts`), a camera operator that frames it (`framing.ts`), and a rig that runs both on a
+three.js camera with fades through black and limits on speed and turn (`rig.ts`). The game
+describes its subjects, ground and ceiling (`stage.ts`) and keeps its own scout. It imports
+`three`. Copy the folder (`umm-dev copy director`). It has its own page: [director.md](director.md).
 
 ## `runtime/stats/`
 

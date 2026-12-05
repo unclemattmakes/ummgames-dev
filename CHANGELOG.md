@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0 (2026-12-05)
+
+- **New: `runtime/director/`, a documentary camera that films a living scene by itself.** An
+  editor picks each shot and how long it holds, in a documentary's rhythm (`director.ts`); a
+  camera operator frames it, frame by frame (`framing.ts`); a rig runs both on a three.js camera,
+  with fades through black, hard cuts into a moment the game's scout reports, and limits on speed
+  and turn a viewer can watch for hours (`rig.ts`). The game says how to read its subjects and
+  where its ground and ceiling are (`stage.ts`), and keeps its own scout. Pass `random` for a
+  sequence that repeats. Ported from a game's screensaver camera, with three of its bugs fixed: a
+  scout's suggested shot is now used, the wide shot looks at the middle of everything, and a
+  ground hide starts its pan afresh. See [docs/director.md](docs/director.md).
+- **To take it:** `umm-dev copy director`, then describe the game's `Stage` and call
+  `rig.update(dt, moment)` each frame.
+
 ## 0.19.0 (2026-12-04)
 
 - **New: `arrival` in `startStats` (`runtime/stats/client.ts`): the stats count a page before
