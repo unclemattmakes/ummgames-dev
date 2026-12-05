@@ -1220,7 +1220,7 @@ on the bent ground. It imports `three`. It has its own page: [bend.md](bend.md).
 ## `runtime/director/`
 
 A documentary camera with nobody at the controls: an editor that picks each shot and its length
-(`director.ts`), a camera operator that frames it (`framing.ts`), and a rig that runs both on a
+(`director.ts`), a camera operator that frames it (`framing.ts`), its distances and speeds set to the scene (`scale.ts`), and a rig that runs both on a
 three.js camera with fades through black and limits on speed and turn (`rig.ts`). The game
 describes its subjects, ground and ceiling (`stage.ts`) and keeps its own scout. It imports
 `three`. Copy the folder (`umm-dev copy director`). It has its own page: [director.md](director.md).

@@ -4,16 +4,18 @@
  * state (an orbit's angle, a reveal's distance, a dolly's progress) and starts it afresh when the
  * shot changes.
  *
- * Every move keeps the camera above the ground (`Stage.groundAt` + 0.3) and below the ceiling
- * (`Stage.ceiling` - 0.3), and leads a subject: it looks ahead of it along its heading, bent toward
+ * Every move keeps the camera `clearance` (0.3) above the ground (`Stage.groundAt`) and below the
+ * ceiling (`Stage.ceiling`), and leads a subject: it looks ahead of it along its heading, bent toward
  * its goal if the game gives one, so the viewer sees where it is going. The target it returns is
- * then held to 0.5 m/s, and its look point to 0.8 m/s, so a shot never lurches.
+ * then held to `targetSpeed` (0.5 a second), and its look point to `lookTargetSpeed` (0.8), so a
+ * shot never lurches.
  *
- * Distances are in the scene's units and were tuned for creatures about a unit long; a game whose
- * subjects are much larger or smaller scales its scene or its subjects to suit.
+ * Every distance and speed comes from `scale.ts`: the defaults were tuned for creatures about a
+ * unit long, and a game sets `size` and `pace` (or any value by name) to suit its scene.
  */
 import { Vector3 } from 'three'
 import type { Death, Shot, ShotType } from './director'
+import { type Scale, type ScaleOptions, scaleOf } from './scale'
 import type { Stage } from './stage'
 
 /** One frame of a shot: where to be, what to look at, and how fast to ease there (per second). */
@@ -27,10 +29,6 @@ export interface Frame {
   /** The shot looks at the scene, not at a subject, so the rig does not pull its look toward one. */
   nonTracking?: boolean
 }
-
-/** A target's top speed, and its look point's, in units a second. */
-const TARGET_SPEED = 0.5
-const LOOK_TARGET_SPEED = 0.8
 
 interface ShotState {
   orbitAngle: number
@@ -57,7 +55,7 @@ export class Framing<S> {
   private readonly toGoal = new Vector3()
   private readonly centre = new Vector3()
   private readonly delta = new Vector3()
-  /** The last target returned, to hold the next to `TARGET_SPEED`. Zero means none yet. */
+  /** The last target returned, to hold the next to `targetSpeed`. Zero means none yet. */
   private readonly lastPos = new Vector3()
   private readonly lastLook = new Vector3()
   /** Which way the camera faced, to keep a new shot from turning it round. */
@@ -80,10 +78,17 @@ export class Framing<S> {
     flyEnd: new Vector3(),
   }
 
+  /** The scene's distances and speeds (`scale.ts`). */
+  readonly scale: Scale
+
+  /** `scale` is the scene's `size`, `pace` and values by name, or a `Scale` already worked out. */
   constructor(
     private readonly stage: Stage<S>,
     private readonly random: () => number = Math.random,
-  ) {}
+    scale: ScaleOptions | Scale = {},
+  ) {
+    this.scale = 'd' in scale && 'v' in scale ? scale : scaleOf(scale)
+  }
 
   /** Forget the shot on screen, so the next frame starts its shot from the top. */
   reset(): void {
@@ -143,15 +148,16 @@ export class Framing<S> {
 
   /** Holds the target to its top speed from the last, so a shot's own target never lurches. */
   private holdToSpeed(f: Frame, dt: number): void {
+    const v = this.scale.v
     if (this.lastPos.lengthSq() > 0) {
       this.delta.copy(f.position).sub(this.lastPos)
-      if (this.delta.length() > TARGET_SPEED * dt) {
-        this.delta.setLength(TARGET_SPEED * dt)
+      if (this.delta.length() > v.targetSpeed * dt) {
+        this.delta.setLength(v.targetSpeed * dt)
         f.position.copy(this.lastPos).add(this.delta)
       }
       this.delta.copy(f.lookAt).sub(this.lastLook)
-      if (this.delta.length() > LOOK_TARGET_SPEED * dt) {
-        this.delta.setLength(LOOK_TARGET_SPEED * dt)
+      if (this.delta.length() > v.lookTargetSpeed * dt) {
+        this.delta.setLength(v.lookTargetSpeed * dt)
         f.lookAt.copy(this.lastLook).add(this.delta)
       }
     }
@@ -165,6 +171,8 @@ export class Framing<S> {
     const r = this.random
     const view = this.stage.view
     const subject = shot.subject
+    const d = this.scale.d
+    const u = this.scale.size
     const profile =
       shot.type === 'HERO_PORTRAIT' || shot.type === 'MACRO_DETAIL' || shot.type === 'SLOW_REVEAL'
     if (profile && subject !== null) {
@@ -184,7 +192,7 @@ export class Framing<S> {
     this.lastLook.set(0, 0, 0)
 
     if (shot.type === 'SLOW_REVEAL') {
-      s.revealDistance = 1
+      s.revealDistance = d.revealFrom
       s.revealTime = 0
     }
     if (shot.type === 'GROUND_HIDE') {
@@ -193,12 +201,12 @@ export class Framing<S> {
       if (one !== undefined) {
         const p = view.position(one)
         s.groundPos = new Vector3(
-          p.x + (r() - 0.5) * 8,
-          this.stage.groundAt(p.x, p.z) + 0.5,
-          p.z + (r() - 0.5) * 8,
+          p.x + (r() - 0.5) * 2 * d.hideScatter,
+          this.stage.groundAt(p.x, p.z) + d.hideHeight,
+          p.z + (r() - 0.5) * 2 * d.hideScatter,
         )
       } else {
-        s.groundPos = new Vector3(0, this.stage.groundAt(0, 0) + 0.5, 0)
+        s.groundPos = new Vector3(0, this.stage.groundAt(0, 0) + d.hideHeight, 0)
       }
       s.groundPanAngle = null
     }
@@ -211,22 +219,23 @@ export class Framing<S> {
       const a = all[Math.floor(r() * all.length)]
       const b = all[Math.floor(r() * all.length)]
       if (all.length >= 2 && a !== undefined && b !== undefined) {
-        s.flyStart.copy(view.position(a)).add(this.delta.set(3, 1, 0))
-        s.flyEnd.copy(view.position(b)).add(this.delta.set(-3, 1, 0))
+        s.flyStart.copy(view.position(a)).add(this.delta.set(d.flyAside, u, 0))
+        s.flyEnd.copy(view.position(b)).add(this.delta.set(-d.flyAside, u, 0))
       } else if (a !== undefined) {
-        s.flyStart.copy(view.position(a)).add(this.delta.set(5, 0, 5))
-        s.flyEnd.copy(view.position(a)).add(this.delta.set(-5, 0, -5))
+        s.flyStart.copy(view.position(a)).add(this.delta.set(5 * u, 0, 5 * u))
+        s.flyEnd.copy(view.position(a)).add(this.delta.set(-5 * u, 0, -5 * u))
       } else {
-        s.flyStart.set(-10, 0, -10)
-        s.flyEnd.set(10, 0, 10)
+        s.flyStart.set(-10 * u, 0, -10 * u)
+        s.flyEnd.set(10 * u, 0, 10 * u)
       }
       s.flyProgress = 0
     }
   }
 
-  /** Keeps a height above the ground at (x, z) and `ceilingGap` below the ceiling. */
-  private clampY(x: number, y: number, z: number, ceilingGap = 0.3): number {
-    return Math.min(Math.max(y, this.stage.groundAt(x, z) + 0.3), this.stage.ceiling - ceilingGap)
+  /** Keeps `clearance` above the ground at (x, z) and `ceilingGap` below the ceiling. */
+  private clampY(x: number, y: number, z: number, ceilingGap = this.scale.d.clearance): number {
+    const clear = this.scale.d.clearance
+    return Math.min(Math.max(y, this.stage.groundAt(x, z) + clear), this.stage.ceiling - ceilingGap)
   }
 
   private alive(s: S | null): s is S {
@@ -243,24 +252,26 @@ export class Framing<S> {
   private establishingWide(dt: number): Frame {
     const c = this.clusterCentre()
     const s = this.state
-    s.orbitAngle += 0.15 * s.orbitDirection * dt
-    const x = c.x + Math.cos(s.orbitAngle) * 5.5
-    const z = c.z + Math.sin(s.orbitAngle) * 5.5
-    this.pos.set(x, this.clampY(x, c.y + 5, z, 0.5), z)
-    this.look.copy(c).y += 0.5
+    const { d, v, size: u } = this.scale
+    s.orbitAngle += v.wideOrbit * s.orbitDirection * dt
+    const x = c.x + Math.cos(s.orbitAngle) * d.wideRadius
+    const z = c.z + Math.sin(s.orbitAngle) * d.wideRadius
+    this.pos.set(x, this.clampY(x, c.y + d.wideHeight, z, d.wideCeilingGap), z)
+    this.look.copy(c).y += 0.5 * u
     return this.out(0.6, 0.4)
   }
 
-  /** A slow orbit at the subject's eye level, 2.5 away, leading it. */
+  /** A slow orbit at the subject's eye level, `portrait` (2.5) away, leading it. */
   private heroPortrait(shot: Shot<S>, dt: number): Frame {
     if (!this.alive(shot.subject)) return this.fallback()
     const p = this.stage.view.position(shot.subject)
     const s = this.state
-    s.orbitAngle += 0.08 * s.orbitDirection * dt
-    const x = p.x + Math.cos(s.orbitAngle) * 2.5
-    const z = p.z + Math.sin(s.orbitAngle) * 2.5
+    const { d, v, size: u } = this.scale
+    s.orbitAngle += v.portraitOrbit * s.orbitDirection * dt
+    const x = p.x + Math.cos(s.orbitAngle) * d.portrait
+    const z = p.z + Math.sin(s.orbitAngle) * d.portrait
     this.pos.set(x, this.clampY(x, p.y, z), z)
-    this.look.copy(p).add(this.leadOf(shot.subject, 2, 0.6))
+    this.look.copy(p).add(this.leadOf(shot.subject, 2 * u, 0.6))
     return this.out(1, 0.6)
   }
 
@@ -270,25 +281,27 @@ export class Framing<S> {
     const p = this.stage.view.position(shot.subject)
     const f = this.stage.view.forward(shot.subject, this.fwd)
     const side = this.state.orbitDirection
-    const x = p.x - f.x * 1.5 + -f.z * side * 1.8
-    const z = p.z - f.z * 1.5 + f.x * side * 1.8
-    this.pos.set(x, this.clampY(x, p.y + 0.8, z), z)
-    const lead = this.leadOf(shot.subject, 3, 0.7)
-    lead.y = Math.max(lead.y, 0.3)
+    const { d, size: u } = this.scale
+    const x = p.x - f.x * d.chaseBehind + -f.z * side * d.chaseSide
+    const z = p.z - f.z * d.chaseBehind + f.x * side * d.chaseSide
+    this.pos.set(x, this.clampY(x, p.y + d.chaseAbove, z), z)
+    const lead = this.leadOf(shot.subject, 3 * u, 0.7)
+    lead.y = Math.max(lead.y, 0.3 * u)
     this.look.copy(p).add(lead)
     return this.out(0.8, 0.5)
   }
 
-  /** Square on to the subject's side at its eye level, 2.8 away. */
+  /** Square on to the subject's side at its eye level, `sideTrack` (2.8) away. */
   private sideTrack(shot: Shot<S>): Frame {
     if (!this.alive(shot.subject)) return this.fallback()
     const p = this.stage.view.position(shot.subject)
     const f = this.stage.view.forward(shot.subject, this.fwd)
-    const x = p.x - f.z * 2.8
-    const z = p.z + f.x * 2.8
+    const { d, size: u } = this.scale
+    const x = p.x - f.z * d.sideTrack
+    const z = p.z + f.x * d.sideTrack
     this.pos.set(x, this.clampY(x, p.y, z), z)
-    const lead = this.leadOf(shot.subject, 2.5, 0.5)
-    lead.y = Math.max(lead.y, 0.1)
+    const lead = this.leadOf(shot.subject, 2.5 * u, 0.5)
+    lead.y = Math.max(lead.y, 0.1 * u)
     this.look.copy(p).add(lead)
     return this.out(1, 0.6)
   }
@@ -298,18 +311,19 @@ export class Framing<S> {
     const s = this.state
     if (!s.groundPos) return this.fallback()
     this.pos.copy(s.groundPos)
+    const u = this.scale.size
     if (s.groundPanAngle === null) {
       const c = this.clusterCentre()
       s.groundPanAngle = Math.atan2(c.z - this.pos.z, c.x - this.pos.x)
-      s.groundPanSpeed = (this.random() > 0.5 ? 1 : -1) * 0.02
+      s.groundPanSpeed = (this.random() > 0.5 ? 1 : -1) * this.scale.v.hidePan
     }
     s.groundPanAngle += s.groundPanSpeed * dt
     const c = this.clusterCentre()
-    const height = Math.max(c.y, this.pos.y + 2)
+    const height = Math.max(c.y, this.pos.y + 2 * u)
     this.look.set(
-      this.pos.x + Math.cos(s.groundPanAngle) * 4,
-      height + 1,
-      this.pos.z + Math.sin(s.groundPanAngle) * 4,
+      this.pos.x + Math.cos(s.groundPanAngle) * 4 * u,
+      height + u,
+      this.pos.z + Math.sin(s.groundPanAngle) * 4 * u,
     )
     return this.out(0, 0.2, true)
   }
@@ -327,25 +341,34 @@ export class Framing<S> {
       const one = all[Math.floor(this.random() * all.length)]
       target.copy(one !== undefined ? this.stage.view.position(one) : this.clusterCentre())
     }
-    const x = target.x + s.lookUpOffset.x * 3
-    const z = target.z + s.lookUpOffset.z * 3
-    this.pos.set(x, Math.max(target.y - 2, this.stage.groundAt(x, target.z) + 0.3), z)
-    this.look.copy(target).y += 1
+    const d = this.scale.d
+    const x = target.x + s.lookUpOffset.x * d.lookUpAside
+    const z = target.z + s.lookUpOffset.z * d.lookUpAside
+    this.pos.set(
+      x,
+      Math.max(target.y - d.lookUpBelow, this.stage.groundAt(x, target.z) + d.clearance),
+      z,
+    )
+    this.look.copy(target).y += this.scale.size
     return this.out(0.8, 0.5)
   }
 
-  /** Starts a unit from the subject and pulls back at 0.35 a second to 6, turning slowly. */
+  /**
+   * Starts `revealFrom` (1) from the subject and pulls back at `reveal` (0.35) a second to
+   * `revealTo` (6), turning slowly.
+   */
   private slowReveal(shot: Shot<S>, dt: number): Frame {
     if (!this.alive(shot.subject)) return this.fallback()
     const p = this.stage.view.position(shot.subject)
     const s = this.state
+    const { d, v, size: u } = this.scale
     s.revealTime += dt
-    const distance = Math.min(s.revealDistance + 0.35 * s.revealTime, 6)
-    s.orbitAngle += 0.03 * s.orbitDirection * dt
+    const distance = Math.min(s.revealDistance + v.reveal * s.revealTime, d.revealTo)
+    s.orbitAngle += v.revealOrbit * s.orbitDirection * dt
     const x = p.x + Math.cos(s.orbitAngle) * distance
     const z = p.z + Math.sin(s.orbitAngle) * distance
-    this.pos.set(x, this.clampY(x, p.y + 0.3, z), z)
-    this.look.copy(p).add(this.leadOf(shot.subject, 1, 0.4))
+    this.pos.set(x, this.clampY(x, p.y + 0.3 * u, z), z)
+    this.look.copy(p).add(this.leadOf(shot.subject, u, 0.4))
     return this.out(0.8, 0.8)
   }
 
@@ -358,19 +381,20 @@ export class Framing<S> {
     this.pos.lerpVectors(s.flyStart, s.flyEnd, eased)
     this.pos.y = this.clampY(this.pos.x, this.pos.y, this.pos.z)
     this.look.lerpVectors(s.flyStart, s.flyEnd, Math.min(eased + 0.15, 1))
-    this.look.y -= 0.3
+    this.look.y -= 0.3 * this.scale.size
     return this.out(0.6, 0.4, true)
   }
 
-  /** In front of the subject, 1.8 away, looking back at its face. */
+  /** In front of the subject, `reaction` (1.8) away, looking back at its face. */
   private reactionCut(shot: Shot<S>): Frame {
     if (!this.alive(shot.subject)) return this.fallback()
     const p = this.stage.view.position(shot.subject)
     const f = this.stage.view.forward(shot.subject, this.fwd)
-    const x = p.x + f.x * 1.8
-    const z = p.z + f.z * 1.8
-    this.pos.set(x, this.clampY(x, p.y + 0.2, z), z)
-    const lead = this.leadOf(shot.subject, 0.5, 0.3).multiplyScalar(-1)
+    const { d, size: u } = this.scale
+    const x = p.x + f.x * d.reaction
+    const z = p.z + f.z * d.reaction
+    this.pos.set(x, this.clampY(x, p.y + 0.2 * u, z), z)
+    const lead = this.leadOf(shot.subject, 0.5 * u, 0.3).multiplyScalar(-1)
     lead.y = 0
     this.look.copy(p).add(lead)
     return this.out(0.8, 0.6)
@@ -381,37 +405,39 @@ export class Framing<S> {
     if (!this.alive(shot.subject)) return this.fallback()
     const p = this.stage.view.position(shot.subject)
     const f = this.stage.view.forward(shot.subject, this.fwd)
-    const x = p.x - f.x * 1.5 - f.z * 0.3
-    const z = p.z - f.z * 1.5 + f.x * 0.3
-    this.pos.set(x, this.clampY(x, p.y + 0.1, z), z)
-    const lead = this.leadOf(shot.subject, 0.8, 0.3)
-    lead.y = Math.max(lead.y, 0.05)
+    const { d, size: u } = this.scale
+    const x = p.x - f.x * d.macroBehind - f.z * d.macroAside
+    const z = p.z - f.z * d.macroBehind + f.x * d.macroAside
+    this.pos.set(x, this.clampY(x, p.y + 0.1 * u, z), z)
+    const lead = this.leadOf(shot.subject, 0.8 * u, 0.3)
+    lead.y = Math.max(lead.y, 0.05 * u)
     this.look.copy(p).add(lead)
     return this.out(0.8, 0.5)
   }
 
   /**
-   * Low on the edge of everything, 6 out, looking up and in at about 75 degrees: a canopy (kelp,
+   * Low on the edge of everything, `edge` (6) out, looking up and in at about 75 degrees: a canopy (kelp,
    * trees, towers) against the light.
    */
   private edgeLookIn(dt: number): Frame {
     const c = this.clusterCentre()
     const s = this.state
+    const d = this.scale.d
     if (s.edgeAngle === null) {
       s.edgeAngle = this.random() * Math.PI * 2
-      s.edgeDrift = (this.random() > 0.5 ? 1 : -1) * 0.01
+      s.edgeDrift = (this.random() > 0.5 ? 1 : -1) * this.scale.v.edgeDrift
     }
     s.edgeAngle += s.edgeDrift * dt
-    const x = c.x + Math.cos(s.edgeAngle) * 6
-    const z = c.z + Math.sin(s.edgeAngle) * 6
-    const y = this.stage.groundAt(x, z) + 0.6
+    const x = c.x + Math.cos(s.edgeAngle) * d.edge
+    const z = c.z + Math.sin(s.edgeAngle) * d.edge
+    const y = this.stage.groundAt(x, z) + d.edgeHeight
     this.pos.set(x, y, z)
     const dx = c.x - x
     const dz = c.z - z
     const across = Math.sqrt(dx * dx + dz * dz)
     this.look.set(
       x + dx * 0.3,
-      Math.min(y + across * 0.3 * 3.73, this.stage.ceiling - 0.2),
+      Math.min(y + across * 0.3 * 3.73, this.stage.ceiling - 0.2 * this.scale.size),
       z + dz * 0.3,
     )
     return this.out(0, 0.2, true)
@@ -422,19 +448,20 @@ export class Framing<S> {
     const subject = shot.subject
     const p = subject !== null ? this.stage.view.position(subject) : death.at
     if (!p) return this.fallback()
+    const u = this.scale.size
     if (death.phase === 'FOLLOW_DOWN') {
-      const floor = this.stage.groundAt(p.x, p.z) + 0.3
+      const floor = this.stage.groundAt(p.x, p.z) + this.scale.d.clearance
       if (this.lastPos.lengthSq() > 0) {
         this.pos.copy(this.lastPos)
-        this.pos.y = Math.min(this.pos.y, Math.max(p.y + 1, floor + 0.5) + 1.5)
+        this.pos.y = Math.min(this.pos.y, Math.max(p.y + u, floor + 0.5 * u) + 1.5 * u)
       } else {
-        this.pos.set(p.x + 2.5, Math.max(p.y + 1.5, floor + 0.5), p.z + 2.5)
+        this.pos.set(p.x + 2.5 * u, Math.max(p.y + 1.5 * u, floor + 0.5 * u), p.z + 2.5 * u)
       }
       this.look.copy(p)
       return this.out(0.4, 0.6)
     }
     if (this.lastPos.lengthSq() > 0) this.pos.copy(this.lastPos)
-    else this.pos.set(p.x + 2.5, p.y + 1.5, p.z + 2.5)
+    else this.pos.set(p.x + 2.5 * u, p.y + 1.5 * u, p.z + 2.5 * u)
     this.look.copy(p)
     return this.out(0, 0.1)
   }
@@ -450,7 +477,8 @@ export class Framing<S> {
       this.look.copy(c)
       return this.out(0, 0.2)
     }
-    this.pos.copy(c).add(this.delta.set(3, 2, 3))
+    const u = this.scale.size
+    this.pos.copy(c).add(this.delta.set(3 * u, 2 * u, 3 * u))
     this.look.copy(c)
     return this.out(0.6, 0.4)
   }
@@ -462,12 +490,13 @@ export class Framing<S> {
   private leadOf(subject: S, amount: number, blend: number): Vector3 {
     const view = this.stage.view
     const f = view.forward(subject, this.fwd)
-    const lead = this.lead.set(f.x * amount, 0.15, f.z * amount)
+    const lead = this.lead.set(f.x * amount, 0.15 * this.scale.size, f.z * amount)
     const goal = view.goal?.(subject) ?? null
     if (goal) {
       const p = view.position(subject)
       const to = this.toGoal.set(goal.x - p.x, goal.y - p.y, goal.z - p.z)
-      if (to.length() > 0.1) lead.lerp(to.normalize().multiplyScalar(amount), blend)
+      if (to.length() > 0.1 * this.scale.size)
+        lead.lerp(to.normalize().multiplyScalar(amount), blend)
     }
     return lead
   }

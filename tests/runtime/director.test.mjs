@@ -13,6 +13,7 @@ const load = (rel) =>
 const { Director, DURATIONS, LOOKS, POOLS, SHOTS, MIN_SHOT_S } = await load('director/director.ts')
 const { Framing } = await load('director/framing.ts')
 const { DirectedCamera } = await load('director/rig.ts')
+const { DISTANCES, SPEEDS, scaleOf } = await load('director/scale.ts')
 
 /** A seeded random, so a run repeats. @param {number} seed */
 function rng(seed) {
@@ -28,20 +29,24 @@ function rng(seed) {
 
 /** @typedef {{ at: THREE.Vector3, heading: number, alive: boolean, speed: number }} Fish */
 
-/** A shoal swimming in circles over a sloped floor under a surface. @param {number} n */
-function tank(n = 12) {
+/**
+ * A shoal swimming in circles over a sloped floor under a surface. `k` scales the whole tank: its
+ * fish's places and speeds, and its floor.
+ * @param {number} n @param {number} [k]
+ */
+function tank(n = 12, k = 1) {
   /** @type {Fish[]} */
   const fish = []
   const r = rng(7)
   for (let i = 0; i < n; i++) {
     fish.push({
-      at: new THREE.Vector3((r() - 0.5) * 12, -4 + r() * 3, (r() - 0.5) * 12),
+      at: new THREE.Vector3((r() - 0.5) * 12 * k, (-4 + r() * 3) * k, (r() - 0.5) * 12 * k),
       heading: r() * Math.PI * 2,
       alive: true,
-      speed: 0.4 + r() * 0.6,
+      speed: (0.4 + r() * 0.6) * k,
     })
   }
-  const ground = (/** @type {number} */ x, /** @type {number} */ z) => -7 + 0.05 * x + 0.02 * z
+  const ground = (/** @type {number} */ x, /** @type {number} */ z) => -7 * k + 0.05 * x + 0.02 * z
   const stage = {
     view: {
       alive: (/** @type {Fish} */ f) => f.alive,
@@ -57,7 +62,7 @@ function tank(n = 12) {
   const swim = (dt) => {
     for (const f of fish) {
       if (!f.alive) {
-        f.at.y = Math.max(ground(f.at.x, f.at.z), f.at.y - 0.5 * dt)
+        f.at.y = Math.max(ground(f.at.x, f.at.z), f.at.y - 0.5 * k * dt)
         continue
       }
       f.heading += 0.3 * dt
@@ -248,5 +253,101 @@ describe('the rig', () => {
     rig.update(MIN_SHOT_S + 0.1, moment('EPIC', null, 'SIDE_TRACK'))
     expect(rig.shot.type).toBe('SIDE_TRACK')
     expect(fish).toContain(rig.shot.subject)
+  })
+})
+
+describe('the scale', () => {
+  it('is the defaults at size 1 and pace 1', () => {
+    const { d, v, size, pace } = scaleOf()
+    expect(d).toEqual(DISTANCES)
+    expect(v).toEqual(SPEEDS)
+    expect([size, pace]).toEqual([1, 1])
+  })
+
+  it('multiplies distances and speeds in units by size, every speed and turn by pace', () => {
+    const { d, v } = scaleOf({ size: 10, pace: 2 })
+    for (const k of Object.keys(DISTANCES)) expect(d[k], k).toBeCloseTo(DISTANCES[k] * 10, 9)
+    for (const k of ['maxSpeed', 'maxLookSpeed', 'targetSpeed', 'lookTargetSpeed', 'reveal']) {
+      expect(v[k], k).toBeCloseTo(SPEEDS[k] * 20, 9)
+    }
+    for (const k of [
+      'maxTurn',
+      'wideOrbit',
+      'portraitOrbit',
+      'revealOrbit',
+      'hidePan',
+      'edgeDrift',
+    ]) {
+      expect(v[k], k).toBeCloseTo(SPEEDS[k] * 2, 9)
+    }
+  })
+
+  it('takes a value given by name as it is, and refuses a size or pace that is not above 0', () => {
+    const { d, v } = scaleOf({ size: 10, distances: { portrait: 4 }, speeds: { maxTurn: 45 } })
+    expect(d.portrait).toBe(4)
+    expect(d.sideTrack).toBeCloseTo(28, 9)
+    expect(v.maxTurn).toBe(45)
+    expect(() => scaleOf({ size: 0 })).toThrow(RangeError)
+    expect(() => scaleOf({ pace: Number.NaN })).toThrow(RangeError)
+  })
+
+  it('frames a tank ten times the size ten times as far, shot for shot', () => {
+    const small = tank(12, 1)
+    const big = tank(12, 10)
+    const a = new Framing(small.stage, rng(11))
+    const b = new Framing(big.stage, rng(11), { size: 10 })
+    for (const type of SHOTS) {
+      a.reset()
+      b.reset()
+      /** @param {Fish} subject */
+      const shot = (subject) => ({
+        type,
+        duration: 12,
+        subject,
+        transition: 'FADE_BLACK',
+        focus: 'DEEP',
+        priority: 'NORMAL',
+        death: null,
+      })
+      const sa = shot(small.fish[1])
+      const sb = shot(big.fish[1])
+      for (let i = 0; i < 200; i++) {
+        small.swim(1 / 30)
+        big.swim(1 / 30)
+        const fa = a.frame(sa, 1 / 30)
+        const fb = b.frame(sb, 1 / 30)
+        expect(fb.position.distanceTo(fa.position.clone().multiplyScalar(10)), type).toBeLessThan(
+          1e-6,
+        )
+        expect(fb.lookAt.distanceTo(fa.lookAt.clone().multiplyScalar(10)), type).toBeLessThan(1e-6)
+      }
+    }
+  })
+
+  it('lets a rig at size 10 and pace 2 move at 10 a second and turn at 60 degrees, no more', () => {
+    const { stage, swim, ground } = tank(12, 10)
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1000)
+    camera.position.set(0, -30, 80)
+    const rig = new DirectedCamera(camera, { stage, random: rng(12), size: 10, pace: 2 })
+    expect(rig.scale.v.maxSpeed).toBeCloseTo(10, 9)
+    let fastest = 0
+    let wasBlack = false
+    const dt = 1 / 30
+    for (let i = 0; i < 30 * 120; i++) {
+      swim(dt)
+      const before = camera.position.clone()
+      rig.update(dt, null)
+      const jumped = rig.fade === 1 || wasBlack
+      wasBlack = rig.fade === 1
+      if (!jumped) {
+        const moved = camera.position.distanceTo(before) / dt
+        expect(moved).toBeLessThanOrEqual(10 + 1e-6)
+        expect(rig.turn).toBeLessThanOrEqual(60.01)
+        fastest = Math.max(fastest, moved)
+      }
+      expect(camera.position.y).toBeGreaterThan(ground(camera.position.x, camera.position.z) - 5)
+    }
+    // It does move faster than a rig at the defaults ever may: the limits did scale.
+    expect(fastest).toBeGreaterThan(0.5)
   })
 })

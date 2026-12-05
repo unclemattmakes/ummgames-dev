@@ -2,10 +2,10 @@
  * The rig: a director and a camera operator on a three.js camera, once a frame. It asks the
  * director whether to change shot, starts the new one (a fade through black, or a hard cut into a
  * scout's moment), asks the framing where to be, and eases the camera there within limits a
- * viewer can watch for hours:
+ * viewer can watch for hours (the defaults, which `size` and `pace` scale; see `scale.ts`):
  *
- * - at most 0.5 units a second of travel, and 1 of the look point's;
- * - at most 30 degrees a second of turn;
+ * - at most `maxSpeed` (0.5 units a second) of travel, and `maxLookSpeed` (1) of the look point's;
+ * - at most `maxTurn` (30 degrees a second) of turn;
  * - never within `keepClear` (0.8) of a subject, pushed out softly;
  * - a subject kept inside the title-safe circle, 40% of the shorter side from the middle, by
  *   pulling the look point toward it the further it strays;
@@ -16,23 +16,25 @@
  * the camera jumps to the new shot, in over 0.4 to 0.7 s with the shot already moving.
  *
  * A shot that follows a subject and was called without one gets the subject nearest the densest
- * cluster of them, or any.
+ * cluster of them (within `cluster`, 10), or any.
  */
 import { type PerspectiveCamera, Vector3 } from 'three'
 import { Director, type Moment, needsSubject, type Shot } from './director'
 import { Framing } from './framing'
+import { type Scale, type ScaleOptions, scaleOf } from './scale'
 import { between, type Stage } from './stage'
 
-export interface RigOptions<S> {
+/** `size`, `pace`, `distances` and `speeds` are the scene's (`scale.ts`). */
+export interface RigOptions<S> extends ScaleOptions {
   stage: Stage<S>
   random?: () => number
-  /** How near the camera may come to a subject. 0 lets it pass through. Default 0.8. */
+  /** How near the camera may come to a subject. 0 lets it pass through. Default 0.8 by `size`. */
   keepClear?: number
-  /** Top speed of the camera, units a second. Default 0.5. */
+  /** Top speed of the camera, units a second. Default 0.5 by `size` and `pace`. */
   maxSpeed?: number
-  /** Top speed of the point it looks at, units a second. Default 1. */
+  /** Top speed of the point it looks at, units a second. Default 1 by `size` and `pace`. */
   maxLookSpeed?: number
-  /** Top turn, degrees a second. Default 30. */
+  /** Top turn, degrees a second. Default 30 by `pace`. */
   maxTurn?: number
 }
 
@@ -56,6 +58,8 @@ export class DirectedCamera<S> {
   /** The camera's speed and turn last frame, units and degrees a second, for an overlay. */
   speed = 0
   turn = 0
+  /** The scene's distances and speeds, as the options made them. */
+  readonly scale: Scale
   private readonly stage: Stage<S>
   private readonly random: () => number
   private readonly keepClear: number
@@ -79,12 +83,14 @@ export class DirectedCamera<S> {
   ) {
     this.stage = options.stage
     this.random = options.random ?? Math.random
-    this.keepClear = options.keepClear ?? 0.8
-    this.maxSpeed = options.maxSpeed ?? 0.5
-    this.maxLookSpeed = options.maxLookSpeed ?? 1
-    this.maxTurn = options.maxTurn ?? 30
+    this.scale = scaleOf(options)
+    const { d, v } = this.scale
+    this.keepClear = options.keepClear ?? d.keepClear
+    this.maxSpeed = options.maxSpeed ?? v.maxSpeed
+    this.maxLookSpeed = options.maxLookSpeed ?? v.maxLookSpeed
+    this.maxTurn = options.maxTurn ?? v.maxTurn
     this.director = new Director({ view: this.stage.view, random: this.random })
-    this.framing = new Framing(this.stage, this.random)
+    this.framing = new Framing(this.stage, this.random, this.scale)
     this.shot = this.director.shot
     this.reset()
   }
@@ -165,8 +171,9 @@ export class DirectedCamera<S> {
     if (!frame.nonTracking && subject !== null && this.stage.view.alive(subject)) {
       this.keepInTitleSafe(frame.lookAt, this.stage.view.position(subject))
     }
-    const posRate = 1 - Math.exp(-Math.min(frame.smoothing, 1.5) * dt)
-    const lookRate = 1 - Math.exp(-Math.min(frame.lookSmoothing, 1.2) * dt)
+    const pace = this.scale.pace
+    const posRate = 1 - Math.exp(-Math.min(frame.smoothing, 1.5) * pace * dt)
+    const lookRate = 1 - Math.exp(-Math.min(frame.lookSmoothing, 1.2) * pace * dt)
     _prevPos.copy(camera.position)
     _prevLook.copy(this.smoothLook)
     camera.position.lerp(frame.position, posRate)
@@ -317,12 +324,12 @@ export class DirectedCamera<S> {
     return best
   }
 
-  /** The middle of the densest cluster: the subject with most others within 10, and those. */
+  /** The middle of the densest cluster: the subject with most others within `cluster`, and those. */
   private hotspot(): Vector3 | null {
     const view = this.stage.view
     const at = this.stage.subjects().map((s) => view.position(s))
     if (at.length === 0) return null
-    const r2 = 100
+    const r2 = this.scale.d.cluster ** 2
     let best = 0
     let bestScore = -1
     for (let i = 0; i < at.length; i++) {

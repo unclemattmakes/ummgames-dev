@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.0 (2026-12-05)
+
+- **New: the director's distances and speeds are options (`runtime/director/scale.ts`).** Every
+  distance (a portrait's orbit, a chase's place, the clearance over the ground) and every speed
+  (the camera's top speed and turn, a shot's own target, orbits and pans) has a name in
+  `DISTANCES` or `SPEEDS`. `size` multiplies every distance and every speed in units, for
+  subjects bigger or smaller than about a unit; `pace` multiplies every speed, turn and easing
+  rate, for faster subjects; `distances` and `speeds` set any one value as given. The rig takes
+  them as options, `Framing` as a third argument, and `rig.scale` says what they came to. At the
+  defaults the camera moves exactly as in 0.20.0, frame for frame. See
+  [docs/director.md](docs/director.md#size-and-pace).
+- **To take it:** `umm-dev copy director` again (the folder has a new file), then pass `size` or
+  `pace` if the game needs them. Nothing else changes.
+
 ## 0.20.0 (2026-12-05)
 
 - **New: `runtime/director/`, a documentary camera that films a living scene by itself.** An

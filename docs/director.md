@@ -13,6 +13,7 @@ diver swims.
 | `runtime/director/framing.ts` | copied | The camera operator: where the camera is for each shot, frame by frame |
 | `runtime/director/rig.ts` | copied | Both on a three.js camera, once a frame: fades, limits, a subject for each shot |
 | `runtime/director/stage.ts` | copied | What the game tells it: how to read a subject, the ground and the ceiling |
+| `runtime/director/scale.ts` | copied | Every distance and speed, by name, and `size` and `pace` to set them to a scene |
 
 It imports `three`, which the game must depend on. Copy the whole folder: its files import each
 other.
@@ -59,6 +60,13 @@ other.
 When it works, the first shot is a slow, high orbit of everything for 10 s, then a fade through
 black to the next.
 
+4. If the game's subjects are not about a unit long, or move much faster than a fish, set the
+   scene's `size` and `pace` (see "Size and pace", below):
+
+   ```ts
+   const rig = new DirectedCamera(camera, { stage, size: 8, pace: 1.5 })
+   ```
+
 ## `DirectedCamera(camera, options)`
 
 `rig.ts`. Owns a `Director` and a `Framing`, and moves a `PerspectiveCamera`.
@@ -67,10 +75,14 @@ black to the next.
 |---|---|---|---|
 | `stage` | `Stage<S>` | required | The game's world. See `stage.ts`, below. |
 | `random` | `() => number` | `Math.random` | Every draw it makes: shot picks, lengths, orbits, fades. Pass a seeded one for a sequence that repeats. |
-| `keepClear` | units | `0.8` | The camera is pushed softly out of any subject nearer than this. `0` turns it off. |
-| `maxSpeed` | units a second | `0.5` | Top speed of the camera between cuts. |
-| `maxLookSpeed` | units a second | `1` | Top speed of the point it looks at. |
-| `maxTurn` | degrees a second | `30` | Top turn. |
+| `size` | number above 0 | `1` | How big the scene is: every distance, and every speed in units, is multiplied by it. See "Size and pace". |
+| `pace` | number above 0 | `1` | How quick the camera is: every speed, turn and easing rate is multiplied by it. |
+| `distances` | `Partial<Distances>` | none | Any distance by name, in the scene's units, used as given. |
+| `speeds` | `Partial<Speeds>` | none | Any speed by name, used as given. |
+| `keepClear` | units | `0.8` by `size` | The camera is pushed softly out of any subject nearer than this. `0` turns it off. The same as `distances.keepClear`. |
+| `maxSpeed` | units a second | `0.5` by `size` and `pace` | Top speed of the camera between cuts. The same as `speeds.maxSpeed`. |
+| `maxLookSpeed` | units a second | `1` by `size` and `pace` | Top speed of the point it looks at. |
+| `maxTurn` | degrees a second | `30` by `pace` | Top turn. |
 
 | Member | What it is |
 |---|---|
@@ -79,6 +91,7 @@ black to the next.
 | `fade` | 0 clear to 1 black. Out in 0.3 to 0.5 s with the picture frozen, black for 0.1 to 0.2 s while the camera jumps, in over 0.4 to 0.7 s. |
 | `shot` | The shot on screen: `type`, `duration`, `subject`, `transition`, `focus`, `priority`, `death`. |
 | `speed`, `turn` | The camera's speed and turn last frame, for an overlay. A jump reads 0. |
+| `scale` | The distances and speeds it works with, as the options made them: `scale.d.portrait`, `scale.v.maxSpeed`. |
 | `director`, `framing` | The two parts, for a debug overlay (`director.debug()`). |
 
 ## `Director(options)`
@@ -132,13 +145,59 @@ down with the body, then `HOLD_BEAT` until 5.5 s, the camera still. Then the nex
 | `REACTION_CUT` | in front of a subject, 1.8 away, looking back at it |
 | `EDGE_LOOK_IN` | low on the edge of everything, 6 out, looking up and in at about 75 degrees (no pool) |
 
-## `Framing(stage, random?)`
+## `Framing(stage, random?, scale?)`
 
 `framing.ts`. `frame(shot, dt)` returns this frame's `position`, `lookAt`, the `smoothing` and
 `lookSmoothing` rates the rig eases at, and `nonTracking` for a shot that looks at the scene
 rather than a subject. The vectors are its own, overwritten by the next call. Every position is
-kept 0.3 over `groundAt` and 0.3 under `ceiling` (0.5 for the wide shot), and the target moves
-no faster than 0.5 a second within a shot, its look point 0.8.
+kept `clearance` (0.3) over `groundAt` and under `ceiling` (`wideCeilingGap`, 0.5, for the wide
+shot), and the target moves no faster than `targetSpeed` (0.5 a second) within a shot, its look
+point `lookTargetSpeed` (0.8). `scale` takes the same `size`, `pace`, `distances` and `speeds` as
+the rig, or a rig's `scale`.
+
+## Size and pace
+
+`scale.ts`. The defaults were tuned on fish about a unit long, filmed at a diver's pace. Two
+numbers set them to another scene, and any one value can be set by name:
+
+- **`size`** multiplies every distance, and every speed measured in units a second. Cars about 4
+  units long take `size: 4`: every shot keeps its look and is four times as big, and the camera
+  covers four times the ground in the same time. Distances with no name (a look's lead ahead of
+  its subject, a small lift) scale with it too.
+- **`pace`** multiplies every speed and turn, and the rig's easing rates. `pace: 2` is a camera
+  twice as quick for fast subjects. Shot lengths and fades do not change.
+- **`distances` and `speeds`** set one value by name, in the scene's units. A value given here is
+  used as it is: `size` and `pace` do not multiply it.
+
+| Distance | Default | What it is |
+|---|---|---|
+| `clearance` | 0.3 | Above the ground and below the ceiling |
+| `wideRadius`, `wideHeight` | 5.5, 5 | The wide shot's orbit round the middle of everything, and its height above it |
+| `wideCeilingGap` | 0.5 | The wide shot's gap below the ceiling |
+| `portrait` | 2.5 | A hero portrait's orbit round its subject |
+| `chaseBehind`, `chaseSide`, `chaseAbove` | 1.5, 1.8, 0.8 | A chase's place from its subject |
+| `sideTrack` | 2.8 | A side track, square on to its subject |
+| `hideScatter`, `hideHeight` | 4, 0.5 | A ground hide: up to this far either way from a subject, this high off the ground |
+| `lookUpBelow`, `lookUpAside` | 2, 3 | A look up: below its subject, and up to this far aside |
+| `revealFrom`, `revealTo` | 1, 6 | A slow reveal's start and end |
+| `flyAside` | 3 | A fly-through's start and end, to the side of its subjects |
+| `reaction` | 1.8 | A reaction cut, in front of its subject |
+| `macroBehind`, `macroAside` | 1.5, 0.3 | A macro detail's place from its subject |
+| `edge`, `edgeHeight` | 6, 0.6 | An edge look-in, out from the middle of everything and off the ground |
+| `keepClear` | 0.8 | The camera is pushed out of any subject nearer than this |
+| `cluster` | 10 | Subjects this near one another are a cluster, for a shot that needs a subject |
+
+| Speed | Default | Scaled by | What it is |
+|---|---|---|---|
+| `maxSpeed`, `maxLookSpeed` | 0.5, 1 units/s | size, pace | The camera's top speed, and its look point's |
+| `maxTurn` | 30 degrees/s | pace | The top turn |
+| `targetSpeed`, `lookTargetSpeed` | 0.5, 0.8 units/s | size, pace | A shot's own target within the shot, and its look point |
+| `reveal` | 0.35 units/s | size, pace | A slow reveal's pull back |
+| `wideOrbit`, `portraitOrbit`, `revealOrbit` | 0.15, 0.08, 0.03 radians/s | pace | Orbits |
+| `hidePan`, `edgeDrift` | 0.02, 0.01 radians/s | pace | A hide's pan and an edge's drift |
+
+`scaleOf(options)` returns the values the rig and framing work with: `{ size, pace, d, v }`.
+`DISTANCES` and `SPEEDS` are the defaults.
 
 ## `stage.ts`
 
@@ -169,8 +228,8 @@ point's, the top turn, and the look kept off straight up or down (where three's 
 A subject outside the title-safe circle (40% of the shorter side from the middle) pulls the look
 point toward it, harder the further out.
 
-**Distances suit subjects about a unit long.** They were tuned on fish. A game with much larger
-or smaller subjects scales the scene, or the subjects, to suit.
+**Distances suit subjects about a unit long, at a diver's pace,** as they were tuned on fish. A
+game with larger, smaller or faster subjects sets `size` and `pace` (see "Size and pace").
 
 ## Adopting it over a game's own camera
 
@@ -188,13 +247,17 @@ using it); and a ground hide or edge shot starts its pan afresh each time.
 |---|---|---|
 | The camera sits still and black flashes every few seconds. | `subjects()` is empty, or `alive` is false for all of them, so each shot has nothing to follow. | Check `subjects()` returns the living subjects, not a pool with dead slots. |
 | The camera goes through the floor. | `groundAt` is in another space from the camera, or the ground is a mesh the function does not describe. | Return the ground's height in world units at (x, z). |
-| Every shot is the same distance whatever the subject. | The distances are fixed units. | Scale the subjects or the scene; see "How it works". |
+| Every shot is too close or too far for the game's subjects. | The defaults suit subjects about a unit long. | Set `size` to the subjects' length in units; see "Size and pace". |
+| The camera cannot keep up with fast subjects. | The defaults are a diver's pace. | Set `pace` above 1, or `speeds.maxSpeed` alone. |
 | No fade shows. | `fade` is read but never drawn. | Draw black over the picture at `rig.fade` opacity each frame. |
 | A test's shot sequence changes from run to run. | `random` defaults to `Math.random`. | Pass a seeded `random`. |
 
 ## For agents
 
-- Copy the whole folder; `rig.ts` imports the other three.
+- Copy the whole folder; `rig.ts` imports the other four.
+- A new distance or speed goes in `DISTANCES` or `SPEEDS` in `scale.ts` and in the tables here,
+  never as a bare number in a shot: `size` and `pace` must reach it.
 - The game keeps its scout. Do not move one into the kit: what is worth filming is the game's.
 - `tests/runtime/director.test.mjs` holds the sequence, the cut-ins, the death beat, the bounds,
-  the speed and turn limits and the fades. Change a number in the code, and its row here.
+  the speed and turn limits, the fades, and the scale (a tank ten times the size is framed ten
+  times as far, and a rig's limits scale). Change a number in the code, and its row here.
