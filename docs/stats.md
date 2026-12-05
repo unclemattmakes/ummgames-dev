@@ -90,6 +90,7 @@ Server-safe and page-safe: no DOM, no imports.
 | `CRAZYGAMES` | A `SiteRule` for CrazyGames' game hosts and regional domains |
 | `browserFamily(ua)` | `edge`, `chrome`, `firefox`, `safari` or `other` |
 | `batchKey(batch, at)` | `<UTC day>/<sid>/<seq, 4 digits>.json` |
+| `ArrivalEvent`, `ARRIVAL_EVENTS`, `arrivalEvent(raw)` | The `boot`, `settle` and `gone` events and their check (see "Before the first input") |
 
 **The spec.** `meta(raw)` returns the game's own batch fields (return `{}` for none), or null to
 refuse the batch. `event(raw)` gets each event after `e` is known to be a string and `t` and
@@ -114,7 +115,8 @@ Page-safe. Imports only `batch.ts`.
 | Export | What it does |
 |---|---|
 | `createStatsQueue(options)` | A queue with no DOM: `push(ev)` stamps `t` (a tenth of a second) and `dev`; `flush()` sends batches of at most 200 with a rising `seq`. Past `MAX_QUEUE` (2000) unsent events, more are dropped. |
-| `startStats(options)` | Listens on the page. The first key, pointer press or `used(dev)` arms sending; then it flushes every `flushMs` (default `FLUSH_MS`, 30000) and, after calling `leave()`, when the page hides or closes. `back()` runs when it shows again. |
+| `startStats(options)` | Listens on the page. The first key, pointer press or `used(dev)` arms sending; then it flushes every `flushMs` (default `FLUSH_MS`, 30000) and, after calling `leave()`, when the page hides or closes. `back()` runs when it shows again. With `arrival` it also counts the page before the first input (below). |
+| `createArrival(queue, started)` | The arrival events with no DOM, for a unit test: `boot(facts)`, `frame(gapMs)`, `hide(secs)`, `back()`. `startStats` makes one when `arrival` is on. |
 | `post(url, body)` | `sendBeacon`, or a keepalive `no-cors` fetch. Never throws. |
 | `sessionId()` | 32 random hex characters. |
 
@@ -126,7 +128,71 @@ Page-safe. Imports only `batch.ts`.
 | `send` | Gets each batch's JSON text; usually `(body) => post(url, body)` |
 | `log` | Optional: sees each event as it is queued |
 
-A gamepad has no DOM event: call `page.used('gamepad')` when the game's input takes a pad.
+| `startStats` option | Value |
+|---|---|
+| `queue` | The queue to flush |
+| `leave` | Optional: called as the page hides or closes, before the flush |
+| `back` | Optional: called as the page shows again |
+| `flushMs` | How often to flush once armed. Default `FLUSH_MS`, 30000 |
+| `arrival` | Off by default. `true`, or `{ started?, sendMs? }`: count the page before the first input |
+
+A gamepad has no DOM event: call `page.used('gamepad')` when the game's input takes a pad. So
+does any other use the page cannot see, such as a mouse that steers by hovering.
+
+### Before the first input
+
+**Without `arrival`, a visitor who never presses anything sends nothing.** The page arms on the
+first key or pointer press, so a visitor who looks and leaves is not counted, and neither is a
+player whose only device makes no key or press. A portal's dashboard counts both as visits. With
+`arrival` on, each page load says three things, and they are sent armed or not:
+
+| Event | When | Fields |
+|---|---|---|
+| `boot` | `page.boot({ gl, low })`, once, as soon as the renderer has started or failed | `gl` the renderer started; `seen` the tab was on screen; `focus` the page had the keyboard; `coarse` the main pointer is a finger; `wide` the frame's width in hundreds of pixels, 0 to 99; `low` the game's low quality tier is in force |
+| `settle` | After `SETTLE_MS` (3000) of drawn frames, once | `fps` the median frames a second, 0 to 240; `moved` whether the player had started by then |
+| `gone` | The page hid before the player started, once per hide | `secs` since `startStats`, whole seconds |
+
+**To turn it on:**
+
+1. Add `ArrivalEvent` to the game's event union, and in its spec's `event` pass the three names
+   to `arrivalEvent`:
+
+   ```ts
+   export type MyEvent = ArrivalEvent | (EventBase & { e: 'start'; level: string })
+
+   event: (r) => {
+     if (oneOf(r.e, ARRIVAL_EVENTS)) return arrivalEvent(r)
+     if (r.e === 'start' && isSlug(r.level)) return { e: 'start', level: r.level }
+     return null
+   },
+   ```
+
+2. Deploy the Worker before the game. A Worker with the old spec refuses every batch that
+   carries a `boot`.
+3. Start the page with `arrival: true`, and call `startStats` before the renderer is made, so a
+   page whose renderer cannot start is still counted.
+4. Call `page.boot({ gl, low })` once the renderer has started (or in the `catch` when it has
+   not), and `page.frame(gapMs)` every drawn frame with the milliseconds since the one before.
+5. Say so on the game's privacy page: the three events are in the table above.
+
+**When it sends.** Once `sendMs` after `startStats` (default `ARRIVAL_SEND_MS`, 6000), when
+`settle` is pushed, at once when `boot` says `gl` is false, and every time the page hides. The
+flush every `flushMs` still waits for the first input.
+
+**A frame.** `frame(gapMs)` leaves out a gap of zero or less and a gap over `FRAME_GAP_MS` (500):
+that is a hidden tab or a stall, not a frame. A tab that is never on screen draws nothing and
+never sends `settle`.
+
+**Started.** By default the player has started once the page is armed: the first key, pointer
+press or `used()`. A game whose first input is not yet play (a click that only focuses the
+frame) passes `arrival: { started: () => ... }` with its own rule, such as its first move.
+
+**`leave` still runs on every hide.** A game that pushes its own quit event there holds it back
+until the player has started, or a visitor sends a `gone` and a quit.
+
+**`boot` reads the page.** `seen`, `focus`, `coarse` and `width` come from the document and
+the window. Pass any of them to `page.boot` to say otherwise, such as a portal's own word on the
+device.
 
 ## `runtime/stats/worker.ts`
 
@@ -158,6 +224,20 @@ For the game's report tool, run in node.
 | `readDays(cache, days)` | Every kept object of those days, parsed |
 | `sessionsOf(raw, { parse, sites })` | Objects to sessions by `sid`, events in time order; counts what `parse` refused |
 | `median`, `tally`, `table` | Sums and a plain-text table |
+| `arrivalRows(sessions, { startedAt })` | The arrivals rows: `all loads`, `desktop`, `phone or tablet`, then one per build. Only sessions with a `boot` count. `startedAt(session)` is the game's rule: the `t` of its first move or run start, or null |
+| `formatArrivals(rows)` | The rows as a heading line and a table; `''` for none |
+
+**An arrivals row** counts `loads`, how many started `hidden`, had no renderer (`noGl`), `drew`
+three seconds of frames, and of those how many ran under 20 (`slow`), 20 to 39 (`mid`) and 40 or
+more (`fast`) frames a second; how many `started` and the median `startedSecs`; and how many
+only `looked`, with the median `lookedSecs` from their last `gone`.
+
+**A load that never started is a visitor, not a session.** Before `arrival` it sent nothing, so
+leave it out of the game's other sums, or they stop being comparable with earlier weeks:
+
+```js
+const played = sessions.filter((s) => !s.events.some((e) => e.e === 'boot') || startedAt(s) !== null)
+```
 
 ## File formats
 
@@ -178,9 +258,11 @@ per page load and never stored, so sessions cannot be linked to each other or to
 
 ## Troubleshooting
 
-- **Nothing arrives.** The page sends nothing before the first input. Check the build has the
-  endpoint, then look for a 403 (the origin is not in `sites`) or a 400 (the spec refused it)
+- **Nothing arrives.** The page sends nothing before the first input, unless `arrival` is on.
+  Check the build has the endpoint, then look for a 403 (the origin is not in `sites`) or a 400 (the spec refused it)
   in the Worker's tail.
+- **Every batch is a 400 after turning `arrival` on.** The deployed Worker has the old spec and
+  does not know `boot`. Deploy the Worker, then the game.
 - **A 400 `bad event`.** An event's name, `t` or `dev` failed, or the spec's `event` returned
   another `e`. Every event in a batch must pass.
 
@@ -191,3 +273,5 @@ per page load and never stored, so sessions cannot be linked to each other or to
 - Bump the spec's `version` when an event changes meaning; the Worker refuses the old version,
   so deploy the Worker with the game.
 - Test the spec with `parseBatch` on a batch the game's own queue made.
+- Never rename `boot`, `settle`, `gone` or their fields: deployed Workers and kept days know
+  them by these names.

@@ -190,7 +190,8 @@ prompt table kept in a manifest, checks, hits sliced from a take, pitch, peak-ma
 on the beat, stings trimmed. `runtime/audio/samples.ts` is the player a game copies to pick a piece
 of each sound ([docs/sfx.md](docs/sfx.md)).
 `@ummgames/dev/stats` is a play stats report's shared half: day ranges, pulling a bucket's days
-with rclone, and grouping kept batches into sessions. `runtime/stats/` is the page's queue, the
+with rclone, grouping kept batches into sessions, and the arrivals rows for page loads counted
+before their first input. `runtime/stats/` is the page's queue, the
 batch check and the Worker a game copies ([docs/stats.md](docs/stats.md)).
 `@ummgames/dev/playtest` is a simulated playtest: fictional players from weighted archetypes play
 a game's deterministic sim through its bot under a model of attention, plus probes for dead

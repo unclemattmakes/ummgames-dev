@@ -4,7 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
+  arrivalRows,
   daysOf,
+  formatArrivals,
   median,
   parseReportArgs,
   pullDays,
@@ -129,5 +131,100 @@ describe('median, tally and table', () => {
         ],
       ),
     ).toBe('room    n\none    12\nthree   -')
+  })
+})
+
+describe('arrivalRows and formatArrivals', () => {
+  /** @param {string} sid @param {string} build @param {Record<string, unknown>[]} events */
+  const session = (sid, build, events) => ({
+    sid,
+    site: 'portal',
+    build,
+    browser: 'chrome',
+    device: 'keyboard',
+    first: /** @type {any} */ ({}),
+    events: /** @type {any[]} */ (events),
+  })
+  const boot = (over = {}) => ({
+    e: 'boot',
+    gl: true,
+    seen: true,
+    focus: true,
+    coarse: false,
+    wide: 9,
+    low: false,
+    t: 0,
+    dev: 'keyboard',
+    ...over,
+  })
+  const sessions = [
+    // Looked for nine seconds at 55 frames a second and left.
+    session('a', 'b2', [
+      boot(),
+      { e: 'settle', fps: 55, moved: false, t: 5 },
+      { e: 'gone', secs: 9, t: 11 },
+    ]),
+    // Opened in a background tab: no frames, gone twice, the last one counts.
+    session('b', 'b2', [
+      boot({ seen: false }),
+      { e: 'gone', secs: 20, t: 20 },
+      { e: 'gone', secs: 40, t: 42 },
+    ]),
+    // A phone that played, slowly.
+    session('c', 'b1', [
+      boot({ coarse: true }),
+      { e: 'go', t: 2.5 },
+      { e: 'settle', fps: 14, moved: true, t: 5 },
+    ]),
+    // No renderer.
+    session('d', 'b2', [boot({ gl: false })]),
+    // A build from before the option: no boot, so not a load.
+    session('e', 'b0', [{ e: 'go', t: 1 }]),
+  ]
+  /** @param {{ events: any[] }} s */
+  const startedAt = (s) => s.events.find((e) => e.e === 'go')?.t ?? null
+  const rows = arrivalRows(sessions, { startedAt })
+
+  it('counts every load that sent a boot, by what it met', () => {
+    expect(rows.map((r) => r.group)).toEqual([
+      'all loads',
+      'desktop',
+      'phone or tablet',
+      'build b2',
+      'build b1',
+    ])
+    expect(rows[0]).toEqual({
+      group: 'all loads',
+      loads: 4,
+      hidden: 1,
+      noGl: 1,
+      drew: 2,
+      slow: 1,
+      mid: 0,
+      fast: 1,
+      started: 1,
+      startedSecs: 2.5,
+      looked: 3,
+      lookedSecs: 24.5,
+    })
+    expect(rows[1]).toMatchObject({ loads: 3, started: 0, looked: 3 })
+    expect(rows[2]).toMatchObject({ loads: 1, started: 1, slow: 1, lookedSecs: null })
+  })
+
+  it('has no rows, and no text, for sessions with no boot', () => {
+    expect(arrivalRows(sessions.slice(4), { startedAt })).toEqual([])
+    expect(formatArrivals([])).toBe('')
+  })
+
+  it('prints the rows under a heading', () => {
+    const lines = formatArrivals(rows).split('\n')
+    expect(lines).toHaveLength(7)
+    expect(lines[0]).toMatch(/^Before the first input/)
+    expect(lines[1]).toMatch(
+      /^loads +n +hidden +no gl +drew +<20 fps +20-39 +40\+ +started +secs +never +looked$/,
+    )
+    expect(lines[2]).toMatch(
+      /^all loads +4 +1 \(25%\) +1 \(25%\) +2 \(50%\) +1 \(50%\) +0 \(0%\) +1 \(50%\) +1 \(25%\) +2\.5 +3 \(75%\) +24\.5$/,
+    )
   })
 })

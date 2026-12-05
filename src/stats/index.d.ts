@@ -103,3 +103,40 @@ export declare function table(
   head: readonly string[],
   rows: readonly (readonly (string | number | null)[])[],
 ): string
+
+/**
+ * Page loads that sent a `boot` (runtime/stats/client.ts, `startStats` with `arrival`), in one
+ * group: how many there were, how many started hidden, had no renderer, ever drew three seconds
+ * of frames, and their frame rates; how many started and the median seconds to it; and of those
+ * that never did, how long they looked.
+ */
+export interface ArrivalRow {
+  group: string
+  loads: number
+  hidden: number
+  noGl: number
+  drew: number
+  /** Of those that drew: under 20, 20 to 39, 40 and over frames a second. */
+  slow: number
+  mid: number
+  fast: number
+  started: number
+  startedSecs: number | null
+  /** Never started: how many, and the median seconds from boot to the page hiding (of those that said). */
+  looked: number
+  lookedSecs: number | null
+}
+
+/**
+ * The arrivals rows of a report: `all loads`, `desktop`, `phone or tablet`, then `build <id>` for
+ * each build, most loads first. Only sessions with a `boot` event count; none gives `[]`.
+ * `startedAt` is the game's rule for a session that played: the `t` of its first move or run
+ * start, or null for a visitor who never started.
+ */
+export declare function arrivalRows<B extends KeptBatch>(
+  sessions: readonly Session<B>[],
+  options: { startedAt: (session: Session<B>) => number | null },
+): ArrivalRow[]
+
+/** The rows as a heading line and a table; `''` for no rows. */
+export declare function formatArrivals(rows: readonly ArrivalRow[]): string

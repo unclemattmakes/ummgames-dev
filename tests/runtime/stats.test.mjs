@@ -3,7 +3,7 @@
  * the page's queue. The files are TypeScript, which Vitest transforms; the path is built at run
  * time so this repo's own typecheck leaves them to runtime/tsconfig.json.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /** @param {string} rel @returns {Promise<any>} */
 const load = (rel) =>
@@ -11,7 +11,8 @@ const load = (rel) =>
 
 const batch = await load('stats/batch.ts')
 const { statsWorker } = await load('stats/worker.ts')
-const { createStatsQueue, MAX_QUEUE } = await load('stats/client.ts')
+const { createArrival, createStatsQueue, MAX_QUEUE, SETTLE_MS, startStats } =
+  await load('stats/client.ts')
 
 /** A small game: a renderer field, and `start` (a level) and `death` (a level and a spot) events. */
 const SPEC = {
@@ -247,6 +248,196 @@ describe('createStatsQueue', () => {
     })
     for (let i = 0; i < MAX_QUEUE + 5; i++) q.push({ e: 'start', level: 'one' })
     expect(q.size).toBe(MAX_QUEUE)
+  })
+})
+
+describe('arrivalEvent', () => {
+  const boot = { e: 'boot', gl: true, seen: true, focus: false, coarse: false, wide: 9, low: false }
+  it('rebuilds the three events from their own fields', () => {
+    expect(batch.arrivalEvent({ ...boot, t: 0, dev: 'keyboard', ip: 'x' })).toEqual(boot)
+    expect(batch.arrivalEvent({ e: 'settle', fps: 60, moved: false, extra: 1 })).toEqual({
+      e: 'settle',
+      fps: 60,
+      moved: false,
+    })
+    expect(batch.arrivalEvent({ e: 'gone', secs: 12 })).toEqual({ e: 'gone', secs: 12 })
+    expect(batch.ARRIVAL_EVENTS).toEqual(['boot', 'settle', 'gone'])
+  })
+
+  it('refuses a missing or out of range field, and any other name', () => {
+    expect(batch.arrivalEvent({ ...boot, wide: 100 })).toBeNull()
+    expect(batch.arrivalEvent({ ...boot, gl: 1 })).toBeNull()
+    expect(batch.arrivalEvent({ e: 'settle', fps: 241, moved: true })).toBeNull()
+    expect(batch.arrivalEvent({ e: 'settle', fps: 60 })).toBeNull()
+    expect(batch.arrivalEvent({ e: 'gone', secs: 1.5 })).toBeNull()
+    expect(batch.arrivalEvent({ e: 'start' })).toBeNull()
+  })
+})
+
+describe('createArrival', () => {
+  const facts = { gl: true, seen: true, focus: false, coarse: false, width: 924, low: false }
+  const make = () => {
+    /** @type {any[]} */
+    const out = []
+    const state = { started: false }
+    const a = createArrival({ push: (/** @type {any} */ ev) => out.push(ev) }, () => state.started)
+    return { out, state, a }
+  }
+
+  it('says boot with the width in hundreds of pixels', () => {
+    const { out, a } = make()
+    a.boot(facts)
+    expect(out).toEqual([
+      { e: 'boot', gl: true, seen: true, focus: false, coarse: false, wide: 9, low: false },
+    ])
+    a.boot({ ...facts, width: 20_000 })
+    expect(out[1].wide).toBe(99)
+  })
+
+  it('settles once on the median of three seconds of frames, leaving a stall out', () => {
+    const { out, a } = make()
+    // A gap over 500 ms is a hidden tab, not a frame: alone it would settle at once, at 0 fps.
+    expect(a.frame(30_000)).toBe(false)
+    expect(a.frame(0)).toBe(false)
+    expect(a.frame(Number.NaN)).toBe(false)
+    let said = 0
+    for (let ms = 0; ms < SETTLE_MS + 200; ms += 20) if (a.frame(20)) said++
+    expect(said).toBe(1)
+    expect(out).toEqual([{ e: 'settle', fps: 50, moved: false }])
+    // What it pushes, the spec's check takes.
+    for (const ev of out) expect(batch.arrivalEvent(ev)).toEqual(ev)
+  })
+
+  it('says whether the player had started by the time it settled', () => {
+    const { out, state, a } = make()
+    state.started = true
+    for (let ms = 0; ms < SETTLE_MS; ms += 10) a.frame(10)
+    expect(out).toEqual([{ e: 'settle', fps: 100, moved: true }])
+  })
+
+  it('says gone once per hide, and not at all once the player has started', () => {
+    const { out, state, a } = make()
+    expect(a.hide(7.4)).toBe(true)
+    expect(a.hide(7.5)).toBe(true)
+    expect(out).toEqual([{ e: 'gone', secs: 7 }])
+    a.back()
+    a.hide(20)
+    expect(out.map((e) => e.secs)).toEqual([7, 20])
+    a.back()
+    state.started = true
+    expect(a.hide(30)).toBe(false)
+    expect(out).toHaveLength(2)
+  })
+})
+
+describe('startStats', () => {
+  /** A page with only what startStats touches: listeners, a clock and timers. */
+  const page = () => {
+    /** @type {Record<string, ((e?: any) => void)[]>} */
+    const on = {}
+    const listen = (/** @type {string} */ name, /** @type {(e?: any) => void} */ fn) => {
+      on[name] = [...(on[name] ?? []), fn]
+    }
+    const doc = {
+      hidden: false,
+      visibilityState: 'visible',
+      hasFocus: () => true,
+      addEventListener: listen,
+    }
+    vi.stubGlobal('window', { addEventListener: listen, innerWidth: 1280 })
+    vi.stubGlobal('document', doc)
+    vi.useFakeTimers()
+    /** @type {any[]} */
+    const sent = []
+    const queue = createStatsQueue({
+      version: 3,
+      meta: { sid: SID, build: 'b' },
+      now: () => 0,
+      send: (/** @type {string} */ s) => sent.push(...JSON.parse(s).events),
+    })
+    const fire = (/** @type {string} */ name, /** @type {any} */ e = undefined) => {
+      for (const fn of on[name] ?? []) fn(e)
+    }
+    const hide = () => {
+      doc.hidden = true
+      doc.visibilityState = 'hidden'
+      fire('visibilitychange')
+      fire('pagehide')
+    }
+    return { queue, sent, fire, hide }
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  const names = (/** @type {any[]} */ evs) => evs.map((e) => e.e)
+
+  it('sends nothing before the first input without arrival, and boot and frame do nothing', () => {
+    const { queue, sent, fire, hide } = page()
+    const p = startStats({ queue, leave: () => queue.push({ e: 'quit' }) })
+    p.boot({ gl: true, low: false })
+    for (let i = 0; i < 400; i++) p.frame(10)
+    vi.advanceTimersByTime(60_000)
+    hide()
+    expect(sent).toEqual([])
+    fire('keydown')
+    hide()
+    expect(names(sent)).toEqual(['quit', 'quit', 'quit', 'quit'])
+  })
+
+  it('with arrival, counts a visitor who looks and leaves', () => {
+    const { queue, sent, hide } = page()
+    const p = startStats({ queue, arrival: true })
+    p.boot({ gl: true, low: true })
+    expect(sent).toEqual([])
+    for (let i = 0; i < 300; i++) p.frame(10)
+    expect(sent).toMatchObject([
+      { e: 'boot', gl: true, seen: true, focus: true, coarse: false, wide: 13, low: true },
+      { e: 'settle', fps: 100, moved: false },
+    ])
+    vi.advanceTimersByTime(9000)
+    hide()
+    expect(names(sent)).toEqual(['boot', 'settle', 'gone'])
+    expect(sent[2].secs).toBe(9)
+    expect(p.armed).toBe(false)
+  })
+
+  it('with arrival, sends six seconds in whether or not there was input', () => {
+    const { queue, sent } = page()
+    const p = startStats({ queue, arrival: true })
+    p.boot({ gl: true, low: false })
+    vi.advanceTimersByTime(5999)
+    expect(sent).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(names(sent)).toEqual(['boot'])
+  })
+
+  it('with arrival, sends a page with no renderer at once', () => {
+    const { queue, sent } = page()
+    startStats({ queue, arrival: true }).boot({ gl: false, low: false, coarse: true })
+    expect(sent).toMatchObject([{ e: 'boot', gl: false, coarse: true }])
+  })
+
+  it('with arrival, a first use is a start: moved is true and no gone is said', () => {
+    const { queue, sent, hide } = page()
+    const p = startStats({ queue, arrival: true, leave: () => queue.push({ e: 'quit' }) })
+    p.used('mouse')
+    for (let i = 0; i < 300; i++) p.frame(10)
+    hide()
+    expect(names(sent)).toEqual(['settle', 'quit', 'quit'])
+    expect(sent[0]).toMatchObject({ moved: true, dev: 'mouse' })
+  })
+
+  it('with arrival and its own rule, an input that is not yet play still says gone', () => {
+    const { queue, sent, fire, hide } = page()
+    let moved = false
+    const p = startStats({ queue, arrival: { started: () => moved, sendMs: 1000 } })
+    fire('pointerdown', { pointerType: 'mouse' })
+    hide()
+    expect(names(sent)).toEqual(['gone'])
+    moved = true
+    for (let i = 0; i < 300; i++) p.frame(10)
+    expect(sent.at(-1)).toMatchObject({ e: 'settle', moved: true })
   })
 })
 

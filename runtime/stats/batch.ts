@@ -209,3 +209,69 @@ export function browserFamily(ua: string | null): Browser {
 export function batchKey(b: Pick<Envelope, 'sid' | 'seq'>, at: Date): string {
   return `${at.toISOString().slice(0, 10)}/${b.sid}/${String(b.seq).padStart(4, '0')}.json`
 }
+
+/** The names of the three arrival events (client.ts, `startStats` with `arrival`). */
+export const ARRIVAL_EVENTS = ['boot', 'settle', 'gone'] as const
+
+/**
+ * What a page load says before the player's first input, when the game turns `arrival` on in
+ * `startStats`. A game's event union includes this type and its spec hands these three names to
+ * `arrivalEvent`.
+ */
+export type ArrivalEvent =
+  /**
+   * The page is up: whether the renderer started (`gl`), whether the tab was on screen (`seen`)
+   * and had the keyboard (`focus`), whether the main pointer is a finger (`coarse`), the frame's
+   * width in hundreds of pixels (`wide`), and whether the game's low quality tier is in force.
+   */
+  | (EventBase & {
+      e: 'boot'
+      gl: boolean
+      seen: boolean
+      focus: boolean
+      coarse: boolean
+      wide: number
+      low: boolean
+    })
+  /**
+   * Three seconds of drawn frames after boot, input or none: the median frames a second over
+   * them, and whether the player had started by then (`moved`: a first input or first use, or
+   * the game's own rule). A tab that is never on screen draws none and never sends it.
+   */
+  | (EventBase & { e: 'settle'; fps: number; moved: boolean })
+  /** The page hid or closed before the player started: seconds since boot. */
+  | (EventBase & { e: 'gone'; secs: number })
+
+/**
+ * The check for the three arrival events, for a game's `StatsSpec.event`: the event rebuilt from
+ * its known fields, or null. Null too for any other name, so call it only for `ARRIVAL_EVENTS`.
+ */
+export function arrivalEvent(r: Readonly<Record<string, unknown>>): Unstamped<ArrivalEvent> | null {
+  switch (r.e) {
+    case 'boot':
+      return typeof r.gl === 'boolean' &&
+        typeof r.seen === 'boolean' &&
+        typeof r.focus === 'boolean' &&
+        typeof r.coarse === 'boolean' &&
+        typeof r.low === 'boolean' &&
+        int(r.wide, 0, 99)
+        ? {
+            e: 'boot',
+            gl: r.gl,
+            seen: r.seen,
+            focus: r.focus,
+            coarse: r.coarse,
+            wide: r.wide,
+            low: r.low,
+          }
+        : null
+    case 'settle':
+      return int(r.fps, 0, 240) && typeof r.moved === 'boolean'
+        ? { e: 'settle', fps: r.fps, moved: r.moved }
+        : null
+    case 'gone':
+      return int(r.secs, 0, MAX_T) ? { e: 'gone', secs: r.secs } : null
+    default:
+      return null
+  }
+}

@@ -177,3 +177,124 @@ export function table(head, rows) {
       .trimEnd()
   return cells.map(line).join('\n')
 }
+
+/**
+ * @typedef {{ build: string, desk: boolean, hidden: boolean, noGl: boolean, fps: number | null,
+ *   startedAt: number | null, goneSecs: number | null }} Load
+ */
+
+/**
+ * @param {string} group
+ * @param {readonly Load[]} rows
+ * @returns {import('./index.d.ts').ArrivalRow}
+ */
+const arrivalRow = (group, rows) => {
+  const fps = rows.flatMap((r) => (r.fps === null ? [] : [r.fps]))
+  const looked = rows.filter((r) => r.startedAt === null)
+  return {
+    group,
+    loads: rows.length,
+    hidden: rows.filter((r) => r.hidden).length,
+    noGl: rows.filter((r) => r.noGl).length,
+    drew: fps.length,
+    slow: fps.filter((f) => f < 20).length,
+    mid: fps.filter((f) => f >= 20 && f < 40).length,
+    fast: fps.filter((f) => f >= 40).length,
+    started: rows.length - looked.length,
+    startedSecs: median(rows.flatMap((r) => (r.startedAt === null ? [] : [r.startedAt]))),
+    looked: looked.length,
+    lookedSecs: median(looked.flatMap((r) => (r.goneSecs === null ? [] : [r.goneSecs]))),
+  }
+}
+
+/**
+ * @template {import('./index.d.ts').KeptBatch} B
+ * @param {readonly import('./index.d.ts').Session<B>[]} sessions
+ * @param {{ startedAt: (s: import('./index.d.ts').Session<B>) => number | null }} o
+ * @returns {import('./index.d.ts').ArrivalRow[]}
+ */
+export function arrivalRows(sessions, o) {
+  /** @type {Load[]} */
+  const loads = []
+  for (const s of sessions) {
+    const events = /** @type {Record<string, any>[]} */ (s.events)
+    const boot = events.find((e) => e.e === 'boot')
+    if (!boot) continue
+    const settle = events.find((e) => e.e === 'settle')
+    const gone = events.filter((e) => e.e === 'gone').at(-1)
+    loads.push({
+      build: s.build,
+      desk: !boot.coarse,
+      hidden: !boot.seen,
+      noGl: !boot.gl,
+      fps: settle ? settle.fps : null,
+      startedAt: o.startedAt(s),
+      goneSecs: gone ? gone.secs : null,
+    })
+  }
+  if (!loads.length) return []
+  const builds = Object.entries(tally(loads.map((l) => l.build)))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([k]) => k)
+  return [
+    arrivalRow('all loads', loads),
+    arrivalRow(
+      'desktop',
+      loads.filter((l) => l.desk),
+    ),
+    arrivalRow(
+      'phone or tablet',
+      loads.filter((l) => !l.desk),
+    ),
+    ...builds.map((b) =>
+      arrivalRow(
+        `build ${b}`,
+        loads.filter((l) => l.build === b),
+      ),
+    ),
+  ]
+}
+
+/**
+ * @param {readonly import('./index.d.ts').ArrivalRow[]} rows
+ * @returns {string}
+ */
+export function formatArrivals(rows) {
+  if (!rows.length) return ''
+  const of = (/** @type {number} */ n, /** @type {number} */ all) =>
+    all ? `${n} (${Math.round((100 * n) / all)}%)` : '-'
+  const round1 = (/** @type {number | null} */ n) => (n === null ? null : Math.round(n * 10) / 10)
+  return [
+    'Before the first input (page loads that sent a boot: started hidden, no WebGL, drew 3 s of frames and at what rate; started, median secs; never started, median secs they looked)',
+    table(
+      [
+        'loads',
+        'n',
+        'hidden',
+        'no gl',
+        'drew',
+        '<20 fps',
+        '20-39',
+        '40+',
+        'started',
+        'secs',
+        'never',
+        'looked',
+      ],
+      rows.map((a) => [
+        a.group,
+        a.loads,
+        of(a.hidden, a.loads),
+        of(a.noGl, a.loads),
+        of(a.drew, a.loads),
+        of(a.slow, a.drew),
+        of(a.mid, a.drew),
+        of(a.fast, a.drew),
+        of(a.started, a.loads),
+        round1(a.startedSecs),
+        of(a.looked, a.loads),
+        round1(a.lookedSecs),
+      ]),
+    ),
+  ].join('\n')
+}

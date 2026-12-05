@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 (2026-12-04)
+
+- **New: `arrival` in `startStats` (`runtime/stats/client.ts`): the stats count a page before
+  the first input.** The page sent nothing until a key or a press, so a visitor who looked and
+  left, and a player who only hovered a mouse, were never counted. With `arrival: true` each load
+  says `boot` (did the renderer start, was the tab on screen, focus, coarse pointer, width, low
+  tier), `settle` after three seconds of drawn frames (median frames a second, whether the player
+  had started) and `gone` (seconds looked) when it hides before the player starts. It sends six
+  seconds in, on `settle` and on every hide, armed or not. `batch.ts` exports `ArrivalEvent`,
+  `ARRIVAL_EVENTS` and `arrivalEvent` for the game's spec; `client.ts` also exports
+  `createArrival` for unit tests. Off by default: a game that does not pass `arrival` sends
+  exactly what it sent before. See [docs/stats.md](docs/stats.md#before-the-first-input).
+- **New: `arrivalRows` and `formatArrivals` in `@ummgames/dev/stats`,** the report's side: loads
+  by what they met, for all loads, desktop, phone or tablet, and each build.
+- **To take it:** `umm-dev copy stats/batch.ts --to <its path>` and the same for
+  `stats/client.ts`. Then follow the five steps in docs/stats.md: the spec first, **the Worker
+  deployed before the game**, then `arrival: true`, `page.boot` and `page.frame`.
 
 - **docs/portal.md: the upload is the files, never a zip** (Matt, 2026-12-03: "the portal doesn't
   accept a zip"). Step 7 had offered a zip of `dist-portal/`'s contents. It now says to drag
