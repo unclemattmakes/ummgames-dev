@@ -13,7 +13,10 @@ describe('headersFor', () => {
   it('reads every rule that matches a path, in order, with names lower-cased', () => {
     fs.writeFileSync(
       path.join(dist, '_headers'),
-      `# a comment\n${headersFile({ immutableAssets: true, rules: { '/assets/*': { 'X-Extra': '1' } } })}`,
+      `# a comment\n${headersFile({
+        immutableFiles: ['assets/index-CmsxLgAy.js'],
+        rules: { '/assets/*': { 'X-Extra': '1' } },
+      })}`,
     )
     expect(headersFor(dist, '/')).toMatchObject({
       'x-frame-options': 'SAMEORIGIN',

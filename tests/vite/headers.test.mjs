@@ -1,11 +1,14 @@
 // @ts-check
 import { afterAll, describe, expect, it } from 'vitest'
+import { headersFor } from '../../src/testing/index.mjs'
 import {
   hashedAsset,
   headers,
   headersFile,
   IMMUTABLE_CACHE,
+  MAX_HEADER_RULES,
   notFoundPage,
+  pickImmutable,
   scriptPolicy,
   securityHeaders,
   unhashedUnderAssets,
@@ -35,9 +38,9 @@ describe('the header policy', () => {
 })
 
 describe('headersFile', () => {
-  it('writes the security rule for every path, then the cache rule and any more', () => {
+  it('writes the security rule for every path, then one cache rule per file, then any more', () => {
     const text = headersFile({
-      immutableAssets: true,
+      immutableFiles: ['assets/index-CmsxLgAy.js', 'assets/level-a_b-c1d2.js'],
       rules: { '/levels/*': { 'Cache-Control': 'no-cache' } },
     })
     expect(text).toBe(
@@ -49,7 +52,9 @@ describe('headersFile', () => {
         '  X-Frame-Options: SAMEORIGIN',
         "  Content-Security-Policy: frame-ancestors 'self'",
         '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-        '/assets/*',
+        '/assets/index-CmsxLgAy.js',
+        `  Cache-Control: ${IMMUTABLE_CACHE}`,
+        '/assets/level-a_b-c1d2.js',
         `  Cache-Control: ${IMMUTABLE_CACHE}`,
         '/levels/*',
         '  Cache-Control: no-cache',
@@ -58,6 +63,83 @@ describe('headersFile', () => {
     )
     expect(headersFile()).not.toContain('Cache-Control')
     expect(() => headersFile({ rules: { '/x': { A: 'b\nC: d' } } })).toThrow(/bad _headers text/)
+  })
+
+  it('never writes a pattern cache rule, which Cloudflare would put on a 404 too', () => {
+    // 2026-12-05: `/assets/*` cached a deploy-time 404 of the main script for a year.
+    expect(headersFile({ immutableAssets: true })).not.toContain('Cache-Control')
+    expect(headersFile({ immutableAssets: true })).not.toContain('/assets/*')
+    for (const bad of [
+      'assets/hero.glb',
+      'assets/*',
+      'static/a-12345678.js',
+      '/assets/a-12345678.js',
+    ]) {
+      expect(() => headersFile({ immutableFiles: [bad] }), bad).toThrow(/not a hashed file/)
+    }
+    expect(
+      headersFile({ immutableFiles: ['static/a-12345678.js'], assetsDir: 'static' }),
+    ).toContain('/static/a-12345678.js\n')
+  })
+
+  it("holds to Cloudflare's 100 rules", () => {
+    const files = (/** @type {number} */ n) =>
+      Array.from({ length: n }, (_, i) => `assets/f${i}-${String(i).padStart(8, '0')}.js`)
+    expect(MAX_HEADER_RULES).toBe(100)
+    expect(() => headersFile({ immutableFiles: files(99) })).not.toThrow()
+    expect(() => headersFile({ immutableFiles: files(100) })).toThrow(/101 rules/)
+    expect(() =>
+      headersFile({ immutableFiles: files(98), rules: { '/a': { A: 'b' }, '/c': { C: 'd' } } }),
+    ).toThrow(/101 rules/)
+  })
+
+  it('picks entry chunks first, then scripts and styles, then the rest by size', () => {
+    const bundle = {
+      'assets/big-AAAAAAAA.glb': {
+        fileName: 'assets/big-AAAAAAAA.glb',
+        type: 'asset',
+        source: new Uint8Array(900),
+      },
+      'assets/small-BBBBBBBB.png': {
+        fileName: 'assets/small-BBBBBBBB.png',
+        type: 'asset',
+        source: new Uint8Array(9),
+      },
+      'assets/lazy-CCCCCCCC.js': {
+        fileName: 'assets/lazy-CCCCCCCC.js',
+        type: 'chunk',
+        isEntry: false,
+        code: 'x',
+      },
+      'assets/index-DDDDDDDD.css': {
+        fileName: 'assets/index-DDDDDDDD.css',
+        type: 'asset',
+        source: 'a{}',
+      },
+      'assets/index-EEEEEEEE.js': {
+        fileName: 'assets/index-EEEEEEEE.js',
+        type: 'chunk',
+        isEntry: true,
+        code: 'y',
+      },
+      'assets/stable.txt': { fileName: 'assets/stable.txt', type: 'asset', source: 'z' },
+      'index.html': { fileName: 'index.html', type: 'asset', source: '<p>' },
+    }
+    expect(pickImmutable(bundle, 'assets', 10)).toEqual({
+      files: [
+        'assets/index-EEEEEEEE.js',
+        'assets/index-DDDDDDDD.css',
+        'assets/lazy-CCCCCCCC.js',
+        'assets/big-AAAAAAAA.glb',
+        'assets/small-BBBBBBBB.png',
+      ],
+      left: [],
+    })
+    expect(pickImmutable(bundle, 'assets', 2)).toEqual({
+      files: ['assets/index-EEEEEEEE.js', 'assets/index-DDDDDDDD.css'],
+      left: ['assets/lazy-CCCCCCCC.js', 'assets/big-AAAAAAAA.glb', 'assets/small-BBBBBBBB.png'],
+    })
+    expect(pickImmutable(bundle, 'assets', -1).files).toEqual([])
   })
 
   it('lets a named origin frame the site, and only an exact https origin', () => {
@@ -91,21 +173,33 @@ describe('headersFile', () => {
 })
 
 describe('the headers plugin', () => {
-  it("emits the site's _headers with the immutable cache when publicDir is off", async () => {
-    const { read } = await buildFixture({
+  it('caches each built file immutable by name, and a missing one not at all', async () => {
+    const { out, files, read } = await buildFixture({
       publicDir: false,
       plugins: [headers({ immutableAssets: true }), notFoundPage()],
     })
     const text = read('_headers')
     expect(header(text, 'X-Frame-Options')).toBe('SAMEORIGIN')
     expect(header(text, 'Content-Security-Policy')).toBe("frame-ancestors 'self'")
-    expect(text).toContain(`/assets/*\n  Cache-Control: ${IMMUTABLE_CACHE}\n`)
+    expect(text).not.toContain('/assets/*')
+    const built = files.filter((f) => f.startsWith('assets/'))
+    expect(built.length).toBeGreaterThanOrEqual(2) // the entry and the lazy chunk
+    for (const f of built) expect(headersFor(out, `/${f}`)['cache-control']).toBe(IMMUTABLE_CACHE)
+    // A name this build did not write, as when a page asks a not-yet-updated edge for the new
+    // version's script: the 404 gets the security headers and no long cache.
+    const missing = headersFor(out, '/assets/index-Zz9Zz9Zz.js')
+    expect(missing['cache-control']).toBeUndefined()
+    expect(missing['x-content-type-options']).toBe('nosniff')
+    expect(missing['strict-transport-security']).toBe('max-age=31536000')
   })
 
-  it('fails the build when an unhashed file would get the immutable cache', async () => {
-    await expect(
-      buildFixture({ publicDir: 'public', plugins: [headers({ immutableAssets: true })] }),
-    ).rejects.toThrow(/no content hash: .*assets\/hero\.txt/)
+  it('leaves files copied from public/assets at the default cache, and builds', async () => {
+    const { out, files } = await buildFixture({
+      publicDir: 'public',
+      plugins: [headers({ immutableAssets: true })],
+    })
+    expect(files).toContain('assets/hero.txt')
+    expect(headersFor(out, '/assets/hero.txt')['cache-control']).toBeUndefined()
   })
 
   it('rejects the removed portal options when the config is made, not after a build', () => {

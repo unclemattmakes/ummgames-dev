@@ -22,7 +22,7 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 
 | Issue | Workaround |
 |---|---|
-| `headers({ immutableAssets: true })` only sees files written by plugins before it | List `headers()` after any plugin that writes into `assets/` |
+| `headers({ immutableAssets: true })` does not name a hashed file that another `enforce: 'post'` plugin listed after it writes, so that file keeps the default revalidating cache | List `headers()` after that plugin |
 | `licences`: the error suggests a fallback file even when the missing piece is the package's `license` field; an `include` entry that is not at `node_modules/<name>` gives a raw `ENOENT` (pnpm transitive dependencies) | Add the package as a direct dependency, or give it a fallback licence file |
 
 ## Agent kit and guards

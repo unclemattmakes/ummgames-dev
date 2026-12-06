@@ -56,11 +56,13 @@ dist/assets/index-yBffvZFW.js      4.62 kB │ gzip: 2.07 kB
 
 ```
 /*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
   X-Frame-Options: SAMEORIGIN
   Content-Security-Policy: frame-ancestors 'self'
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-/assets/*
+/assets/index-yBffvZFW.js
   Cache-Control: public, max-age=31536000, immutable
 ```
 
@@ -94,7 +96,7 @@ its own; Workers static assets, where the game sites are, sends neither, so the 
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `immutableAssets` | `boolean` | `false` | Adds a year-long immutable cache rule for `/<build.assetsDir>/*`, and fails the build on an unhashed file there. |
+| `immutableAssets` | `boolean` | `false` | Gives each hashed file the build writes under `build.assetsDir` its own year-long immutable cache rule, by name. Never a `/assets/*` pattern (below). |
 | `rules` | `Record<string, Record<string, string>>` | `{}` | More path rules, written after the built-in ones. |
 | `framedBy` | `string[]` | `[]` | Exact `https://` origins that may frame the site beside its own. |
 | `scripts` | `boolean` or `ScriptOptions` | `false` | Send the script rule (below). `true` takes its defaults. |
@@ -172,14 +174,27 @@ and sends its own headers, and `portalCheck` fails a build that carries a `_head
 ([portal.md](portal.md)). `target: 'portal'` and `frameAncestors`, removed in 0.2.0, still throw
 when the config loads, so an old config fails rather than ships headers that refuse the frame.
 
-**The cache rule.** `immutableAssets: true` adds
-`/assets/* Cache-Control: public, max-age=31536000, immutable`. The build fails if any file under
-`assets/` lacks an 8-character content hash before its extension (`index-CGx80H_5.js`). It checks:
-- the bundle's own files, including those emitted by plugins that run before `headers()`;
-- the files `public/assets/` would copy in, when `publicDir` is on.
+**The cache rule.** `immutableAssets: true` writes one rule per hashed file the build wrote
+under `assets/`, each `Cache-Control: public, max-age=31536000, immutable`. A hashed file has an
+8-character content hash before its extension (`index-CGx80H_5.js`).
 
-**Put `headers()` last in `plugins`.** A plugin listed after it that writes into `assets/` adds
-its files after the check has run, so an unhashed file there is cached for a year unchecked.
+**Why one rule per file, not `/assets/*`.** Cloudflare puts `_headers` rules on a 404 as well as
+on a file it serves, and no rule can match by status. A pattern rule therefore marks a missing
+file's 404 immutable, and the browser keeps that 404 for a year. On 2026-12-05 a page loaded while
+a deploy was reaching the edge: the new `index.html` asked for the new main script, the answer
+was a 404 with the immutable header (most likely from an edge still on the old version, which has
+no such file), and the page stayed blank until a forced reload. A rule that names a file is
+written by the version that holds the file, so a name that version does not have matches no cache
+rule. Its 404 gets the `/*` security headers and no long cache, and the next load asks again.
+
+**At most 100 rules.** Cloudflare reads 100 `_headers` rules. `/*` and the game's own `rules`
+come first, and the hashed files fill the rest: entry chunks first, then other scripts and
+styles, then the rest, larger first. The files left over keep the default cache, which
+revalidates with an ETag (a 304, no body), and the build warns with their names. A file under
+`assets/` with no hash, such as one copied from `public/assets/`, keeps the default cache too.
+
+**What a game must not do instead:** add `/assets/*` with a long `Cache-Control` to `rules`.
+That brings the 404 back.
 
 **Left out on purpose:**
 - **COOP and COEP.** They break cross-origin assets unless every host opts in.
@@ -193,11 +208,15 @@ plugins: [headers({ immutableAssets: true, rules: { '/levels/*': { 'Cache-Contro
 
 ```
 /*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
   X-Frame-Options: SAMEORIGIN
   Content-Security-Policy: frame-ancestors 'self'
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-/assets/*
+/assets/index-yBffvZFW.js
+  Cache-Control: public, max-age=31536000, immutable
+/assets/level-Cq3RmT0a.js
   Cache-Control: public, max-age=31536000, immutable
 /levels/*
   Cache-Control: no-cache
@@ -508,11 +527,13 @@ Each plugin's logic is exported for tests and scripts.
 | Export | What it is |
 |---|---|
 | `securityHeaders()` | The `/*` headers, as name to value. |
-| `headersFile(options?)` | The text of `_headers`. Takes `assetsDir` too. |
+| `headersFile(options?)` | The text of `_headers`. Takes `assetsDir`, and `immutableFiles`: the output paths to give a cache rule each. |
+| `pickImmutable(bundle, assetsDir, room)` | The bundle's hashed files, best first: `{ files, left }`, `room` of them in `files`. |
 | `hashedAsset(assetsDir?)` | The `RegExp` a hashed file name under `assetsDir` matches. |
-| `unhashedUnderAssets(fileNames, assetsDir?)` | The names the immutable check fails on. |
+| `unhashedUnderAssets(fileNames, assetsDir?)` | The names under `assetsDir` with no content hash. |
 | `scriptPolicy(options?)` | The script rule's directives, as `scripts` writes them after `frame-ancestors`. |
 | `HEADERS_FILE`, `HSTS`, `IMMUTABLE_CACHE`, `PERMISSIONS_POLICY`, `REFERRER_POLICY`, `WEB_ANALYTICS` | `'_headers'` and the header values above. |
+| `MAX_HEADER_RULES` | `100`, the most rules Cloudflare reads from `_headers`. |
 | `notFoundHtml(options?)`, `NOT_FOUND_FILE` | The 404 page's text, and `'404.html'`. |
 | `collectLicences(root, options?)` | The licence list for the game at `root`. Throws on a dependency with no notice. |
 | `fallbackName(pkg)` | `@scope/name` to `scope-name.LICENSE`. |
@@ -541,15 +562,16 @@ import { headersFor } from '@ummgames/dev/testing'
 
 expect(headersFor('dist', '/')['x-frame-options']).toBe('SAMEORIGIN')
 expect(headersFor('dist', '/assets/index-CGx80H_5.js')['cache-control']).toContain('immutable')
+expect(headersFor('dist', '/assets/nope.js')['cache-control']).toBeUndefined()
 ```
 
 ## How it works
 
 - **`headers` and `notFoundPage`** emit one asset each in `generateBundle`, and do nothing in dev.
   `headers` builds its text once when the config loads, so a bad option throws before the build.
-- **The immutable check** runs in `headers`' `generateBundle`. It sees the bundle as it is at that
-  moment, and lists `public/<assetsDir>/` from disk, because Vite copies `public/` after the
-  bundle.
+- **The cache rules** come from the bundle in `headers`' `generateBundle`, which runs after the
+  other plugins' (`enforce: 'post'`), so their hashed files are named too. Files Vite copies from
+  `public/` are not in the bundle and keep the default cache.
 - **`licences`** reads `node_modules` once per config, the first time the module or the page is
   asked for. A dependency added while the dev server runs needs a restart.
 - **`appIcon`** draws each PNG once and keeps it in memory. In dev it answers `<base><fileName>`
@@ -563,8 +585,10 @@ expect(headersFor('dist', '/assets/index-CGx80H_5.js')['cache-control']).toConta
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `/assets/* is cached immutable but these have no content hash: assets/hero.glb` | `immutableAssets` is on and a file under `assets/` has a stable name, often from `public/assets/`. | Move the file out of `public/assets/` (`public/models/`), or import it so the bundler hashes it. |
-| An unhashed file under `assets/` ships with the immutable rule | A plugin after `headers()` emitted it. | Put `headers()` last in `plugins`. |
+| A page stays blank after a deploy, and a forced reload fixes it; the script's 404 carries `immutable` | A `/assets/*` rule with a long `Cache-Control`, from a kit before 0.22.0 or the game's own `rules`, cached a 404 from the deploy window. | Take 0.22.0 and drop any `/assets/*` cache rule from `rules`. `curl -sI https://<site>/assets/nope.js` must show no `immutable`. |
+| `_headers holds 100 rules, so <n> hashed files keep the default revalidating cache: ...` | The build wrote more hashed files than the rules left after `/*` and `rules`. | Nothing breaks: those files revalidate on each load. Fewer `rules`, or fewer, larger files, give them the long cache. |
+| `headers: "<name>" is not a hashed file under assets/, so it cannot be cached immutable` | `headersFile({ immutableFiles })` got a name with no content hash, a pattern, or a leading `/`. | Pass output paths such as `assets/index-CGx80H_5.js`. |
+| `headers: <n> rules, but Cloudflare reads only 100` | `rules` and `immutableFiles` together pass 100. | Give fewer. The plugin trims `immutableFiles` itself; this comes from `rules` alone, or from `headersFile`. |
 | `headers: target was removed in 0.2.0; _headers is for the site build only` (or `frameAncestors`) | A config from before 0.2.0, for a build another origin frames. | Drop `headers()` from that build and write its `_headers` yourself. Keep `headers()` in the site build. |
 | `headers: scripts.hosts takes exact https:// origins, not "<host>"` | A host with a path, a wildcard, `http://`, or a keyword such as `'unsafe-inline'`. | Name the exact origin. Inline script has no option: move it into a module. |
 | `headers: scripts takes hosts, wasm, webAnalytics, reportOnly, not <name>` | An unknown option, often a typo. | Use one of the four. |
@@ -595,8 +619,9 @@ expect(headersFor('dist', '/assets/index-CGx80H_5.js')['cache-control']).toConta
 - **Never commit `apple-touch-icon.png`, `share-card.png`, `_headers` or `404.html`** to
   `public/`. The plugins make them, and the built file silently replaces a committed one, so an
   edit to it never ships. Change the plugin's options instead.
-- **Keep `public/assets/` empty** when `immutableAssets` is on. Put stable-named files elsewhere.
-- **Put `headers()` last** in `plugins`.
+- **Never add a `/assets/*` cache rule** to `rules`. Cloudflare puts it on a 404 too.
+- **After a deploy, check a missing asset:** `curl -sI https://<site>/assets/nope.js` shows the
+  security headers and no `immutable`.
 - **Add a dependency, add its notice.** If the build fails on a licence, add the fallback file the
   error names. Never `exclude` a package that ships in the bundle.
 - **Keep the icon SVG in the reader's subset.** If an edit adds a curve or a group, flatten it;

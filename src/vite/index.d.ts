@@ -160,6 +160,8 @@ export declare const HEADERS_FILE: '_headers'
 export declare const HSTS: string
 /** `public, max-age=31536000, immutable`. */
 export declare const IMMUTABLE_CACHE: string
+/** `100`, the most rules Cloudflare reads from `_headers`. */
+export declare const MAX_HEADER_RULES: number
 /** `camera=(), microphone=(), geolocation=(), payment=(), usb=()`. */
 export declare const PERMISSIONS_POLICY: string
 /** `strict-origin-when-cross-origin`. */
@@ -175,8 +177,19 @@ export declare const WEB_ANALYTICS: string
 export declare function securityHeaders(): Record<string, string>
 
 export interface HeadersOptions {
-  /** Cache `assetsDir` for a year; fails the build on an unhashed file there. Default false. */
+  /**
+   * The plugin's switch: give each hashed file the build writes under `assetsDir` its own
+   * year-long immutable rule, never a `/assets/*` pattern, which would cache a 404 too. Files past
+   * Cloudflare's 100 rules keep the default revalidating cache, with a build warning.
+   * `headersFile` reads `immutableFiles` instead. Default false.
+   */
   immutableAssets?: boolean
+  /**
+   * For `headersFile`: output paths such as `assets/index-AbCd_-12.js`, each given its own
+   * year-long immutable rule. Throws on a name without a content hash. The plugin fills it from
+   * the bundle. Default none.
+   */
+  immutableFiles?: readonly string[]
   /** Default `assets`. The plugin takes Vite's `build.assetsDir`. */
   assetsDir?: string
   /** More rules after the built-in ones: path pattern to headers. Default none. */
@@ -215,8 +228,9 @@ export interface ScriptOptions {
  */
 export declare function scriptPolicy(options?: ScriptOptions): string
 /**
- * The text of `_headers`. Throws on a newline in a rule, and on `target` or `frameAncestors`
- * (removed in 0.2.0).
+ * The text of `_headers`: `/*`, one immutable rule per `immutableFiles` entry, then `rules`.
+ * Throws on a newline in a rule, an unhashed `immutableFiles` entry, more than 100 rules, and on
+ * `target` or `frameAncestors` (removed in 0.2.0).
  */
 export declare function headersFile(options?: HeadersOptions): string
 /** A file name under `assetsDir` ending in an 8-character content hash. */
@@ -226,8 +240,30 @@ export declare function unhashedUnderAssets(
   fileNames: readonly string[],
   assetsDir?: string,
 ): string[]
-/** Emit `_headers` at the top of the build output. Checks its options when called. Build only. */
-export declare function headers(options?: Omit<HeadersOptions, 'assetsDir'>): Plugin
+/** One output file of a bundle, as `pickImmutable` reads it. */
+export interface BundleFile {
+  fileName: string
+  type: string
+  isEntry?: boolean
+  code?: string
+  source?: string | Uint8Array
+}
+/**
+ * The bundle's hashed files under `assetsDir`, best first (entry chunks, then scripts and styles,
+ * then the rest, larger first, then by name): the first `room` in `files`, the others in `left`.
+ */
+export declare function pickImmutable(
+  bundle: Readonly<Record<string, BundleFile>>,
+  assetsDir: string,
+  room: number,
+): { files: string[]; left: string[] }
+/**
+ * Emit `_headers` at the top of the build output, after the other plugins' `generateBundle`
+ * (`enforce: 'post'`). Checks its options when called. Build only.
+ */
+export declare function headers(
+  options?: Omit<HeadersOptions, 'assetsDir' | 'immutableFiles'>,
+): Plugin
 
 /** `'404.html'`. */
 export declare const NOT_FOUND_FILE: '404.html'

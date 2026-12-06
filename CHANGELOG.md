@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.22.0 (2026-12-05)
+
+- **Fix: `headers({ immutableAssets: true })` no longer caches a 404 for a year.** It wrote
+  `/assets/*  Cache-Control: public, max-age=31536000, immutable`, and Cloudflare puts `_headers`
+  rules on a 404 too. On 2026-12-05 a game's first load after a deploy got a 404 for its main
+  script with that header, most likely from an edge still on the old version, and the page stayed
+  blank until a forced reload. The plugin now writes one rule per hashed file the build wrote
+  (`/assets/index-DknUweGl.js`), so a name the serving version does not have matches no cache rule
+  and its 404 gets the `/*` security headers and no long cache. The security headers are
+  unchanged. See [docs/build.md](docs/build.md#headersoptions-_headers).
+- **Up to 100 rules.** Cloudflare reads 100 `_headers` rules. After `/*` and the game's `rules`,
+  the hashed files fill the rest: entry chunks, then scripts and styles, then the rest by size.
+  Any left over keep the default revalidating cache, and the build warns with their names.
+- **Removed: the build failure on an unhashed file under `assets/`.** It guarded the `/assets/*`
+  pattern. A file without a hash, such as one from `public/assets/`, now keeps the default cache.
+- **New:** `headersFile({ immutableFiles })` (the output paths to give a rule each; it throws on
+  an unhashed name and on more than 100 rules), `pickImmutable(bundle, assetsDir, room)` and
+  `MAX_HEADER_RULES`. `headers()` now runs `enforce: 'post'`, so files other plugins emit are
+  named too.
+- **Taken on the rec (2026-12-05):** one rule per file, written by `_headers` alone. The
+  alternative was a Worker run first on `/assets/*` (`run_worker_first`) that sets `no-store` on a
+  non-2xx answer: it keeps one rule for any number of files, but every game would need a Worker
+  script and wrangler change, each asset request would run the Worker, and `_headers` does not
+  reach a Worker's own responses, so the security headers would move into the Worker too.
+- **To take it:** `pnpm update @ummgames/dev`, rebuild, and deploy. A game that calls
+  `headersFile({ immutableAssets: true })` itself now gets no cache rule from it: pass
+  `immutableFiles`, or use `headers()`. A game with its own `/assets/*` cache rule, in `rules` or
+  its own plugin, has the same 404 bug: drop it. After the deploy,
+  `curl -sI https://<site>/assets/nope.js` shows the security headers and no `immutable`.
+
 ## 0.21.0 (2026-12-05)
 
 - **New: the director's distances and speeds are options (`runtime/director/scale.ts`).** Every

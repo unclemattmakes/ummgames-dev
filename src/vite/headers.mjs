@@ -26,14 +26,20 @@
  * and the rest of a full Content-Security-Policy (`connect-src`, `img-src`, `style-src`: a
  * wrong one is a broken game, and none of them stops injected script).
  *
- * The cache rule marks `/assets/*` immutable, which is safe only when nothing under `assets/` has
- * a stable name: turn it on when `publicDir` is off, and the build fails if a file there lacks
- * a content hash.
+ * The cache rule names each hashed file the build wrote, one rule per file, never `/assets/*`.
+ * Cloudflare applies `_headers` to a 404 as well, so a pattern rule caches a missing file's 404
+ * for a year. That happened on 2026-12-05: a page loaded while a deploy reached the edge got a
+ * 404 for its main script, marked immutable, and stayed blank until a forced reload. A file
+ * named in its own rule exists in the version that wrote the rule, so a name the build did not
+ * write matches no cache rule and keeps Cloudflare's revalidating default.
+ *
+ * Cloudflare reads at most 100 rules. The `/*` rule and the game's own come first; the hashed
+ * files fill the rest, entry chunks first, then scripts and styles, then the rest by size. The
+ * files left over keep the default cache, which revalidates with an ETag.
  */
-import fs from 'node:fs'
-import path from 'node:path'
-
 export const HEADERS_FILE = '_headers'
+/** The most rules Cloudflare reads from `_headers`, on Workers static assets as on Pages. */
+export const MAX_HEADER_RULES = 100
 export const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable'
 export const HSTS = 'max-age=31536000'
 export const REFERRER_POLICY = 'strict-origin-when-cross-origin'
@@ -58,7 +64,10 @@ export function securityHeaders() {
 
 /**
  * @typedef {object} HeadersOptions
- * @property {boolean} [immutableAssets] Cache hashed output under `assetsDir` for a year.
+ * @property {boolean} [immutableAssets] The plugin's switch: cache each hashed file the build
+ *   writes under `assetsDir` for a year, by name. `headersFile` reads `immutableFiles` instead.
+ * @property {readonly string[]} [immutableFiles] Output paths such as `assets/index-AbCd_-12.js`,
+ *   each given its own year-long immutable rule. Each must carry a content hash.
  * @property {string} [assetsDir] Default `assets`, Vite's `build.assetsDir`.
  * @property {Readonly<Record<string, Readonly<Record<string, string>>>>} [rules]
  *   More rules, path pattern to headers, after the built-in ones.
@@ -164,21 +173,64 @@ export function headersFile(options = {}) {
     }
   }
   const {
-    immutableAssets = false,
+    immutableFiles = [],
     assetsDir = 'assets',
     rules = {},
     framedBy = [],
     scripts = false,
   } = options
+  const hashed = hashedAsset(assetsDir)
+  for (const name of immutableFiles) {
+    if (!hashed.test(name)) {
+      throw new Error(
+        `headers: ${JSON.stringify(name)} is not a hashed file under ${assetsDir}/, so it cannot be cached immutable`,
+      )
+    }
+  }
+  const count = 1 + immutableFiles.length + Object.keys(rules).length
+  if (count > MAX_HEADER_RULES) {
+    throw new Error(
+      `headers: ${count} rules, but Cloudflare reads only ${MAX_HEADER_RULES}; give fewer immutableFiles or rules`,
+    )
+  }
   const block = (/** @type {string} */ pattern, /** @type {Record<string, string>} */ h) => {
     clean(pattern)
     const lines = Object.entries(h).map(([k, v]) => `  ${clean(k)}: ${clean(v)}\n`)
     return `${pattern}\n${lines.join('')}`
   }
   const sections = [block('/*', siteHeaders(framedBy, scripts))]
-  if (immutableAssets) sections.push(block(`/${assetsDir}/*`, { 'Cache-Control': IMMUTABLE_CACHE }))
+  for (const name of immutableFiles) {
+    sections.push(block(`/${name}`, { 'Cache-Control': IMMUTABLE_CACHE }))
+  }
   for (const [pattern, h] of Object.entries(rules)) sections.push(block(pattern, { ...h }))
   return sections.join('')
+}
+
+/**
+ * The hashed files to cache immutable, best first, and how many rules are left for them.
+ * Entry chunks first (the page is blank without them), then other scripts and styles, then the
+ * rest; larger first within each, then by name, so the order is the same on every build.
+ * @param {Readonly<Record<string, { fileName: string, type: string, isEntry?: boolean, code?: string, source?: string | Uint8Array }>>} bundle
+ * @param {string} assetsDir
+ * @param {number} room
+ * @returns {{ files: string[], left: string[] }}
+ */
+export function pickImmutable(bundle, assetsDir, room) {
+  const hashed = hashedAsset(assetsDir)
+  const rank = (/** @type {(typeof bundle)[string]} */ f) =>
+    f.type === 'chunk' && f.isEntry ? 0 : /\.(m?js|css)$/.test(f.fileName) ? 1 : 2
+  const size = (/** @type {(typeof bundle)[string]} */ f) => (f.code ?? f.source ?? '').length
+  const all = Object.values(bundle)
+    .filter((f) => hashed.test(f.fileName))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        size(b) - size(a) ||
+        (a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0),
+    )
+    .map((f) => f.fileName)
+  const n = Math.max(0, room)
+  return { files: all.slice(0, n), left: all.slice(n) }
 }
 
 /** @param {string} s */
@@ -210,52 +262,40 @@ export function unhashedUnderAssets(fileNames, assetsDir = 'assets') {
 
 /**
  * Emit `_headers` at the top of the build output. Nothing in dev.
- * @param {Omit<HeadersOptions, 'assetsDir'>} [options] `assetsDir` comes from Vite's config.
+ * @param {Omit<HeadersOptions, 'assetsDir' | 'immutableFiles'>} [options] `assetsDir` comes from
+ *   Vite's config, and the immutable files from the bundle.
  * @returns {import('vite').Plugin}
  */
 export function headers(options = {}) {
   let assetsDir = 'assets'
-  let publicDir = ''
   // Fail at config time, not after a whole build.
   headersFile(options)
   return {
     name: 'umm:headers',
     apply: 'build',
+    // After the other plugins' `generateBundle`, so their hashed files are in the bundle.
+    enforce: 'post',
     configResolved(config) {
       assetsDir = config.build.assetsDir
-      publicDir = config.publicDir
     },
     generateBundle(_options, bundle) {
+      /** @type {string[]} */
+      let immutableFiles = []
       if (options.immutableAssets) {
-        // Vite copies `public/` after the bundle, so its files are not in `bundle`: list them.
-        const copied = publicDir ? filesUnder(path.join(publicDir, assetsDir), assetsDir) : []
-        const bad = unhashedUnderAssets([...Object.keys(bundle), ...copied], assetsDir)
-        if (bad.length > 0) {
-          this.error(
-            `/${assetsDir}/* is cached immutable but these have no content hash: ${bad.join(', ')}`,
+        const room = MAX_HEADER_RULES - 1 - Object.keys(options.rules ?? {}).length
+        const { files, left } = pickImmutable(bundle, assetsDir, room)
+        immutableFiles = files
+        if (left.length > 0) {
+          this.warn(
+            `_headers holds ${MAX_HEADER_RULES} rules, so ${left.length} hashed files keep the default revalidating cache: ${left.join(', ')}`,
           )
         }
       }
       this.emitFile({
         type: 'asset',
         fileName: HEADERS_FILE,
-        source: headersFile({ ...options, assetsDir }),
+        source: headersFile({ ...options, assetsDir, immutableFiles }),
       })
     },
   }
-}
-
-/**
- * Every file under `dir`, named as `prefix/<relative path>`; none if `dir` is missing.
- * @param {string} dir
- * @param {string} prefix
- * @returns {string[]}
- */
-function filesUnder(dir, prefix) {
-  if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((d) => d.isFile())
-    .map((d) => path.relative(dir, path.join(d.parentPath, d.name)).split(path.sep).join('/'))
-    .map((rel) => `${prefix}/${rel}`)
 }
