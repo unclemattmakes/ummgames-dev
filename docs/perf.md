@@ -1,18 +1,22 @@
-# Perf: the probe, CPU profiles and fewer draws
+# Perf: the probe, places, CPU profiles and fewer draws
 
 A game's frame budget is checked by a **perf probe**: a Playwright spec that loads a staged
 worst case from the production build, lets it settle, and reads the frame times from a handle
 the game puts on `window`. It runs on a desktop viewport and on a phone viewport with the CPU
 throttled 4x, and times a cold load on throttled networks. When a number is over, a CPU
 profile of the same run says where the time went, and `umm-dev perf top` sums it by function.
+To show a render change costs nothing and looks the same, `umm-dev perf places` holds one
+checkout against another in each of the game's places: draw calls, frame time and stills.
 
 | Piece | Kind | What it does |
 |---|---|---|
 | `perfConfig` in `@ummgames/dev/playwright` | linked | The probe's own Playwright config: build, `vite preview`, the perf spec only |
 | `measureFrames`, `coldLoad`, `cpuProfile` and friends in `@ummgames/dev/testing` | linked | The probe's steps: throttle, wait, read the handle, profile |
 | `umm-dev perf top` | linked | A `.cpuprofile` summed by function |
+| `umm-dev perf places` and `@ummgames/dev/perf` | linked | Draw calls, frame time and stills in each of the game's places, one checkout against another; a Deck-class run; a pixel diff |
 | `runtime/dev/perf-handle.ts` | copied | The handle on `window`: `frames` and `stats()`, plus the game's own readings |
 | `runtime/render/bake.ts` | copied | Merges a three.js part's per-material meshes into a few draws |
+| `runtime/render/merge.ts` | copied | Merges a still scene of placed models into a few draws: by material or by colour, in bands, flat pieces apart, thing by thing; instancing |
 
 A game that bends its world in a shader pays per draw if the shader reads `modelMatrix`:
 [bend.md](bend.md#how-it-works) has the finding and the module that avoids it.
@@ -197,6 +201,114 @@ meaning. For lines that mean something, profile an unminified build
 
 **Exit codes:** 0 printed; 1 the file is missing or not a CPU profile; 64 usage.
 
+## `umm-dev perf places`
+
+```
+umm-dev perf places <places file> [--roots <name=dir,...>] [--rounds <n>] [--size <WxH>]
+                    [--deck] [--igpu] [--cpu <n>] [--only <place,...>] [--out <dir>] [--port <n>]
+```
+
+`perf places` plays the game in Chrome through the places a **places file** names, and in each
+one counts the draw calls, times the frames and keeps a still. Give it two checkouts (the base
+and the change) and it holds them back to back, so a render change can be shown to cost nothing
+and look the same. Run it inside the GPU lease:
+
+```sh
+git worktree add captures/base main
+pnpm exec umm-dev gpu run --name my-game-perf -- umm-dev perf places tools/places.mjs --roots before=captures/base,after=. --rounds 2
+```
+
+| Option | Value | Default | What it does |
+|---|---|---|---|
+| `<places file>` | path | required | A module whose default export is a `PlacesSpec` (below). |
+| `--roots` | `name=dir,...` | `here=.` | The checkouts, from the game root. The first is the base the others' stills are diffed against. A bare dir is named for its folder. |
+| `--rounds` | whole number from 1 | 1 | Rounds. From 2 the roots alternate (a, b, b, a), so a drift in the machine falls on both. |
+| `--size` | `WxH` | `1920x1080`; `1280x800` with `--deck` | The viewport, at a device pixel ratio of 1. |
+| `--deck` | | off | A Deck-class machine (`DECK`): 1280x800, the low-power GPU, the CPU throttled 2x. Each can still be set on its own. |
+| `--igpu` | | off; on with `--deck` | Chrome on the low-power GPU of a dual-GPU machine. |
+| `--cpu` | number from 1 | 1; 2 with `--deck` | Chrome's CPU throttle, on only while frames are timed. |
+| `--only` | `place,...` | every place | Only these places. A trip whose places are all left out is not loaded. |
+| `--out` | dir | `captures/perf` | Where the files go. |
+| `--port` | number | 5173 | The first port tried for each root's Vite server; the next free one is taken. |
+| `-h`, `--help` | | | Print the usage. |
+
+**What it writes** in `--out`:
+
+| File | What |
+|---|---|
+| `<root>-r0-<place>.png` | The canvas at the place, first round. |
+| `diff-<first>-<root>-<place>.png` | The first root's still dimmed to grey, each pixel that differs in magenta, brighter the bigger. |
+| `table.md` | Per place and root: the most draw calls in a frame, the best and the median frame time; a frame over 16.7 ms is marked `(over)`. Then each still against the first root's: pixels that differ, their share, those off by more than 16 of 255, the largest difference. |
+| `results.json` | `results[root][place]`: `{ calls, ms }`, every round. |
+
+**Exit codes:** 0 done; 1 a root or the places file is missing or unreadable, a trip threw, or a
+page logged an error or a request failed; 64 usage.
+
+### The places file
+
+```js
+// tools/places.mjs
+/** @type {import('@ummgames/dev/perf').PlacesSpec} */
+export default {
+  query: '?fresh=1&mute=1',
+  canvas: '#stage',
+  ready: () => window.__game !== undefined,
+  frame: (dt) => window.__game.frame(dt),
+  trips: [
+    {
+      places: ['yard', 'shop'],
+      async run(page, { visit, wanted }) {
+        await page.evaluate(() => window.__game.walkTo(2, 1))
+        await visit('yard')
+        if (!wanted('shop')) return
+        await page.evaluate(() => window.__game.walkTo(30, 4))
+        await visit('shop')
+      },
+    },
+    {
+      places: ['cave'],
+      async run(page, { visit }) {
+        await page.evaluate(() => window.__game.enter('cave'))
+        await visit('cave')
+      },
+    },
+  ],
+}
+```
+
+| Key | Value | Default | What it does |
+|---|---|---|---|
+| `ready` | page function | required | True once the game can be driven. Polled every 100 ms, for up to 90 s. |
+| `frame` | page function `(dt) => ...` | required | Steps the game `dt` seconds and draws one frame. Its source is sent to the page, so it uses nothing from the file around it. |
+| `trips` | `Trip[]` | required | The page loads, in order. Each has `places` (its place names, in order, unique across trips) and `run(page, { visit, wanted })`. |
+| `query` | string | `''` | Appended to each root's URL. |
+| `canvas` | selector | `'canvas'` | The canvas the still and the GPU's name are read from. |
+| `vite` | path | Vite's own lookup | The Vite config file in each root. |
+| `stubFrames` | boolean | `true` | The page's own animation frames never run, so the game moves only when `frame` or the trip moves it. |
+| `measure` | object | | `dt` (1/60), `drawFrames` (6), `runs` (3), `frames` (120), `warmFrames` (10). |
+
+`visit(place)` measures where the game stands, when the place is wanted. `wanted(place)` says
+whether it is, so a trip can skip the walk to one left out by `--only`. Throw from `run` to fail
+the run with a message.
+
+## `@ummgames/dev/perf`
+
+The code behind `perf places`, for a game's own tools (a clip recorder, say, that needs the same
+server and Chrome). Needs `playwright` and `vite` in the game.
+
+| Export | What it does |
+|---|---|
+| `runPlaces(spec, options)` | What the command runs. `options`: `roots` (`{ name, dir }[]`), `out`, and as the flags: `rounds`, `width`, `height`, `deck`, `igpu`, `cpu`, `only`, `port`; also `launchArgs`, `channel`, `warm` (true), `cwd`, `log`. Returns `{ results, table, diffs, errors, gpu, width, height, cpu }`. |
+| `serveRoot(dir, { port?, configFile?, allow? })` | A checkout on its own Vite dev server, at `127.0.0.1`. Returns `{ url, close }`. |
+| `launchGpuChrome({ igpu?, args?, channel?, headless? })` | Chrome on the GPU, headless by default: the machine's Chrome, then Edge, then Playwright's Chromium. |
+| `stubFrames`, `countDraws` | Init scripts for `page.addInitScript`: the page's own animation frames never run; `window.__draws` counts every WebGL draw call. |
+| `installFrame(page, frame)`, `measurePlace(page, measure?)` | Put `frame` on the page, then measure where it stands: `{ png, calls, ms }`. |
+| `gpuRenderer(page, canvas?)` | The GPU the canvas draws with, as WebGL names it. |
+| `DECK`, `FRAME_BUDGET_MS`, `GPU_LAUNCH_ARGS`, `IGPU_LAUNCH_ARGS` | `{ width: 1280, height: 800, cpu: 2, igpu: true }`; 1000 / 60; Chrome's flags. |
+| `decodePng(bytes)`, `diffPixels(a, b, { threshold? })`, `diffPngs(a, b)` | The pixel diff, in Node: 8-bit PNGs to RGBA, and `{ differ, over, max, total, share }` with the picture. `threshold` is 16. |
+| `parseRoots`, `passOrder`, `placesTable`, `median` | The pure parts, for a tool of the game's own. |
+| `selfTime`, `formatTop` | As in `@ummgames/dev/testing`: what `perf top` runs. |
+
 ## `runtime/dev/perf-handle.ts`
 
 **Exports:** `installPerfHandle(options?)`, and the types `PerfHandle`, `PerfHandleOptions`,
@@ -262,6 +374,56 @@ hidden meshes (a muzzle flash the game shows later). A baked mesh that has child
 plain `Object3D` with the same name and transform, so its children keep their place. A part that
 is itself a mesh keeps an empty geometry.
 
+## `runtime/render/merge.ts`
+
+**Exports:** `mergePieces(pieces, options)`, `mergeGroup(group, options)`,
+`mergeModel(root, options)`, `partsOf`, `placedPieces`, `placement`, `piecesOf`, `bandOf`,
+`instance`, `adoptByName`, `freezeStill`, `isFlat`, `paintsByVertex`, `mergedPaint`, `thingsOf`,
+`drawnByThings`, `showThings`, and the types `Part`, `Piece`, `Placed`, `Thing`, `Finish`,
+`PaintKind`, `MergeOptions`. Imports `three`, which the game must depend on.
+
+`bake.ts` merges one part's meshes. `merge.ts` merges a still scene of placed models: a field of
+plants, a village, a room of furniture. Each piece's place is baked into its vertices, and the
+merged meshes are indexed, so each model's vertices are there once.
+
+```ts
+import { mergeGroup, mergeModel, showThings, thingsOf, drawnByThings } from './render/merge'
+
+const kind = (m: THREE.Material) => (m.name.startsWith('glow-') ? 'glow' : '')
+// Every placed thing under `props`, a mesh per kind and finish in 8-unit squares.
+scene.add(mergeGroup(props, { by: 'colour', kind, band: { size: 8 }, flat: 0.12 }))
+// One model merged once, its moving lid kept whole, then cloned.
+const chest = mergeModel(gltf.scene, { by: 'material', keep: ['lid'], still: false })
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `by` | required | `'material'`: a mesh per material, the material kept, for paints the game swaps by reference. `'colour'`: a mesh per kind and finish (roughness, metalness, side, flat shading, fog), each vertex its paint's colour. |
+| `kind` | every paint `''` | `'colour'` only. `(material) => string`. Kinds merge apart; a kind's paint is named `<kind>-merged` and tints its emissive by the vertex colour, so a game's glow rule that reads names still lights it. `''` is a plain paint, named `merged`. |
+| `band` | none | `{ size, axes? }`: pieces sorted into squares (`'xz'`) or east-west strips (`'x'`) of `size` units by where they stand, each merged on its own, so a band out of view is culled whole. |
+| `flat` | none | Pieces no taller than this, lying no higher than this (`isFlat`), merge apart, in meshes no taller, so a look that casts no shadow from flat meshes still sees them flat. |
+| `flatBy` | `'piece'` | `'material'`: judge flat by all of one material in a band at once, as a merge by material drew it. |
+| `side` | the sources' | `'colour'` only: every merged paint on this side. |
+| `order` | `'material'` | `'colour'` lays pieces in their materials' order, as three.js drew them apart, so a tie in depth falls the same way. `'given'`: as given. `'thing'`: each thing's pieces one run of the index, for `thingsOf` and `showThings`. |
+| `name` | `'merged'` | The group's name and each mesh's prefix. `mergeGroup` and `mergeModel` use the source's. |
+| `still` | `true` | The meshes work their matrices out once. |
+| `keep` | none | `mergeModel` only: node names that come across whole, in place. |
+
+**What a colour merge keeps apart.** A paint a vertex colour cannot stand in for keeps its own
+mesh, with its material: see-through, a texture map, vertex colours of its own, wireframe,
+another material type, `MeshPhysicalMaterial`, and a plain paint (`kind` gives `''`) with an
+emissive of its own. A paint of another kind may carry an emissive.
+
+**Things.** A thing is the pieces that share one `at`: a placed model (`placedPieces`), or a
+child of the group (`mergeGroup`). With `order: 'thing'`, `thingsOf(mesh)` lists each thing's
+`{ x, z, start, count }`; `drawnByThings(mesh)` then `showThings(mesh, things, show)` draws only
+the things `show` picks, neighbours in one draw.
+
+**The rest.** `instance(parts, placed, band?)` stands many placements as instanced meshes, a mesh
+per model part, for pieces that must stay their own objects. `adoptByName(root, pick, shared?)`
+swaps each material for the game's own of that name, sharing the first of each.
+`freezeStill(group, moving)` stops matrix updates under every child but the moving ones.
+
 ## How it works
 
 - **Frame times come from inside the page.** The handle's recorder samples each rAF timestamp,
@@ -277,6 +439,15 @@ is itself a mesh keeps an empty geometry.
   attribute's getters (so quantized, normalized attributes come out as floats), moved into the
   space's frame, and merged with three's `mergeGeometries`. Clones that share geometry are safe.
   A mirrored mesh (negative scale) has each triangle's winding reversed, so it still faces out.
+- **A merge reads the same way, but keeps indices.** Each piece's vertices are moved into the
+  merged space once and its index entries are offset, so a merge costs the vertex shader no more
+  than the pieces did. A merge by colour orders pieces by material id, as three.js's painter sort
+  drew them apart.
+- **A places run steps the game itself.** The page's own animation frames are stubbed out, so
+  two runs of one checkout draw the same pixels. Draw calls are counted by wrapping
+  `drawElements`, `drawArrays` and their instanced and range forms on both WebGL contexts before
+  the page loads: every draw in a frame, shadow maps and post passes too. A timed frame ends with
+  a one-pixel `readPixels`, which waits for the GPU, so the time is the whole frame's.
 
 ## Troubleshooting
 
@@ -287,6 +458,11 @@ is itself a mesh keeps an empty geometry.
 | `Error: http://localhost:<port> is already used` | Something serves on the probe's port, and `perfConfig` never reuses a server. | Stop it, or run with `E2E_PORT=<n>`. |
 | A part's draw count barely fell. | Most of its materials keep their own draws: textured, see-through, glowing, or a finish of their own. | Check each with `isPlainMaterial`. Give flat paints one roughness and metalness, so they share a finish. |
 | A baked part lost a glow's flash. | The game found the glow material through the old mesh. | Find it by material name or instance, which bake keeps. |
+| A merged glow went dark, or every merged paint glows. | The game's glow rule reads material names, and the merge's `kind` does not match it. | Give `kind` the same rule, so each kind's paint is named `<kind>-merged`. |
+| A rug merged by colour now casts a shadow. | It merged with taller pieces, and the look no longer sees a flat mesh. | Pass `flat` with the look's own limit. |
+| `perf places` says `no such place`. | `--only` names a place no trip lists. | Use the names in the places file's `trips`. |
+| `perf places` exits 1 after the table, with `page errors`. | The page threw, or a request answered 400 or more. | Read the lines after `page errors:`; the numbers are still in `table.md`. |
+| The stills of two runs of one checkout differ. | The game reads the clock, or the trip waits on real time. | Step only through `frame` and the trip; keep `stubFrames` on. |
 
 ## For agents
 
@@ -297,3 +473,8 @@ is itself a mesh keeps an empty geometry.
   rows; say which in the decision log.
 - **Bake after any material changes** a game makes at load (toon shading, roughness), since bake
   copies finishes as they are then.
+- **Hold a render change against its base with `perf places`**, two rounds, and put the table
+  and any diff with pixels over 16 in the decision log. A diff of zero is the claim "looks the
+  same"; a still you looked at is the claim for anything else.
+- **Merge after materials are final,** as with bake: a colour merge copies each paint's colour
+  into the vertices at merge time.

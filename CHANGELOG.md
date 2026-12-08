@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.23.0 (2026-12-08)
+
+- **New: `runtime/render/merge.ts`, fewer draw calls for a still scene of placed models.** A
+  glTF from Blender is a mesh per material, so a scene of placed models costs a draw per material
+  per model. `mergeGroup`, `mergeModel` and `mergePieces` bake each piece's place into its
+  vertices and draw the scene in a few calls: by material (the material kept), or by colour (a
+  mesh per kind and finish, each vertex its paint's colour); in bands culled whole; flat pieces
+  apart, so a look that casts no shadow from flat meshes still sees them; and thing by thing, so
+  a draw range can draw only some things (`thingsOf`, `drawnByThings`, `showThings`). Merged
+  meshes keep indices. Also `instance` (instanced meshes by model part), `partsOf`,
+  `placedPieces`, `placement`, `adoptByName`, `freezeStill` and `isFlat`. It stands beside
+  `bake.ts` and imports nothing from it. See [docs/perf.md](docs/perf.md#runtimerendermergets).
+- **New: `umm-dev perf places`, draw calls, frame time and stills in each of a game's places.**
+  The game writes a places file (how to load it, step it, and walk from place to place); the
+  command serves each checkout with its own Vite dev server, plays it in Chrome with the page's
+  own frames stubbed out, and writes a table, the stills and a pixel diff against the first
+  checkout. `--rounds 2` alternates the checkouts. `--deck` measures a Deck-class machine:
+  1280x800, the low-power GPU, the CPU throttled 2x while frames are timed; `--igpu` and `--cpu`
+  work alone. See [docs/perf.md](docs/perf.md#umm-dev-perf-places).
+- **New: `@ummgames/dev/perf`,** the code behind it, for a game's own tools: `runPlaces`,
+  `serveRoot`, `launchGpuChrome`, `stubFrames`, `countDraws`, `measurePlace`, `gpuRenderer`,
+  `DECK`, and a pixel diff in Node (`decodePng`, `diffPixels`, `diffPngs`).
+- **Taken on the rec (2026-12-08):** the merge's glow kinds are an option, `kind`, and the mode
+  is named `by: 'colour'`. The alternative was the game's own name, `by: 'glow'`, with the glow
+  rule's `live-` and `lamp-` prefixes built in; but those prefixes are one game's palette.
+  `merge.ts` is its own file, not an extension of `bake.ts`: bake merges one part and keeps its
+  sockets, merge places many models and keeps indices, and a game that wants one should not need
+  the other. The places tool is a command plus a library, not a library alone, so a game's own
+  file holds only its places.
+- **To take it:** `pnpm update @ummgames/dev`. For the merge,
+  `umm-dev copy render/merge.ts --to <its path>` (with `--dry-run` first, and `--force` to replace
+  a game's own `merge.ts` after a diff). A call with `by: 'glow'` becomes
+  `by: 'colour', kind: <the game's kind rule>`, where the rule returns `''` for a plain paint. For
+  the places tool, move a perf script's places into a places file and run
+  `umm-dev perf places <file>` inside the GPU lease. Nothing else changes.
+
 ## 0.22.0 (2026-12-05)
 
 - **Fix: `headers({ immutableAssets: true })` no longer caches a 404 for a year.** It wrote

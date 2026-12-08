@@ -3,7 +3,7 @@
 Code that ships inside a game's build lives in `runtime/`, as TypeScript: the perf HUD, the dev
 command bar, the gamepad profiles and stick shaping, the loading splash, the pure core of a
 procedural music sequencer and its instruments, a sim's seeded random numbers, deterministic math
-and fixed step, a three.js draw-call baker and world bend, a documentary camera that directs itself, the security headers a site Worker sends, and a web portal's SDK adapter. It is
+and fixed step, a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, the security headers a site Worker sends, and a web portal's SDK adapter. It is
 **copied**, not linked. `umm-dev copy` writes a file into the game with a header on line 1, and from then on
 the copy is the game's to change. `umm-dev drift` reports how far each copy has moved from the
 version it came from, and how far the installed version has moved since. Reach for it when a game
@@ -1212,6 +1212,12 @@ slow. `build-target.ts` is the `PORTAL` flag the bundler drops code on. Copy the
 vertex colour, plus one per glow, see-through or kept material. It imports `three`, which the
 game must depend on. It has its own section in [perf.md](perf.md#runtimerenderbakets).
 
+`merge.ts` merges a still scene of placed models into a few draws: by material, or by colour in
+vertex colour with each kind of paint apart (a game's glow rule, say), in bands culled whole,
+flat pieces apart, and thing by thing for draw ranges; plus instancing and still matrices. It
+stands alone: copy it without `bake.ts`. It imports `three`. It has its own section in
+[perf.md](perf.md#runtimerendermergets).
+
 `bend.ts` draws a world curved over a sim that stays flat. The game writes one rule (where a
 point in the scene is drawn) in GLSL and in JavaScript; the file puts it into three's vertex
 chunk, hands its uniforms to every program, keeps marked materials straight, and finds a press
@@ -1312,8 +1318,8 @@ and `runtime/env.d.ts` are the folder's own tooling and are never listed.
   any linked worktree.
 - **The game root** is the nearest folder at or above the current one holding a `package.json`.
 - **Each runtime file imports nothing outside its own folder**, so a folder copies as a unit.
-  The one exception is a library the game already has, named by package: `render/bake.ts`
-  and `render/bend.ts` import `three`.
+  The one exception is a library the game already has, named by package: `render/bake.ts`,
+  `render/bend.ts` and `render/merge.ts` import `three`.
   Each typechecks under `runtime/tsconfig.json` (strict, Bundler resolution, DOM, `types: []`).
 
 ## Troubleshooting

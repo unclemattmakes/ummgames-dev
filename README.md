@@ -49,7 +49,7 @@ public, so installing needs no credentials.
 - **Linked tools.** Commands, Vite plugins, test helpers and config presets run from
   `node_modules`. None of them ships in a game's build, and nobody edits them in a game.
 - **Copied runtime code.** Code that ships inside a game lives in `runtime/`: the splash, the dev
-  palette and perf HUD, the gamepad profiles and stick shaping, the pure core of a procedural music
+  palette and perf HUD, three.js draw-call merging, the gamepad profiles and stick shaping, the pure core of a procedural music
   sequencer (pitch, form, conductor, step clock) and its instruments, a sim's seeded random
   numbers, deterministic math and fixed step, a site Worker's security headers, the core of a
   leaderboard server ([docs/board.md](docs/board.md)), a web portal's SDK adapter
@@ -79,7 +79,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev worktree` | Hydrate a new git worktree, or remove one without following its links | [agent](docs/agent.md) |
 | `umm-dev merge` | Resolve markdown append and table-row conflicts, by hand or as a merge driver | [agent](docs/agent.md) |
 | `umm-dev guard` | Repo guards: em dashes, CLAUDE.md size, a path denylist, git hooks | [guard](docs/guard.md) |
-| `umm-dev perf` | Read perf captures: `perf top` sums a CPU profile's self time by function | [perf](docs/perf.md) |
+| `umm-dev perf` | `perf top` sums a CPU profile's self time by function; `perf places` measures draw calls, frame time and stills in each of the game's places, one checkout against another | [perf](docs/perf.md) |
 | `umm-dev questions` | Retired 2026-12-03: lists what an old questions file still holds while a repo retires it | [questions](docs/answering.md) |
 
 ## Configuration
@@ -181,6 +181,8 @@ GLBs; its glTF packages are optional peers a game adds itself ([docs/gltf.md](do
 `@ummgames/dev/making-of` is a making-of site's build plugin and its source pass, which quotes
 numbers and code from the game's source; `typescript` is an optional peer a game adds itself
 ([docs/making-of.md](docs/making-of.md)).
+`@ummgames/dev/perf` is the code behind `umm-dev perf`: a places run, a Vite server per checkout,
+Chrome on the GPU, a draw counter and a pixel diff ([docs/perf.md](docs/perf.md)).
 `@ummgames/dev/voice` is the shared half of a game's voice tools: ElevenLabs requests with the key
 read in one place, Scribe transcripts, the best of a few seeds by its words, ffmpeg cuts for spoken
 and sung takes, and bins of pieces for the page. `runtime/audio/voice.ts` is the player a game

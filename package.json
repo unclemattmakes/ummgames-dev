@@ -1,6 +1,6 @@
 {
   "name": "@ummgames/dev",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Shared dev tools for Uncle Matt Makes Games: capture, trailer and store art, site build plugins, agent tooling and configs.",
   "license": "MIT",
   "author": "UMM LLC",
@@ -56,6 +56,10 @@
     "./stats": {
       "types": "./src/stats/index.d.ts",
       "default": "./src/stats/index.mjs"
+    },
+    "./perf": {
+      "types": "./src/perf/index.d.ts",
+      "default": "./src/perf/index.mjs"
     },
     "./playtest": {
       "types": "./src/playtest/index.d.ts",
