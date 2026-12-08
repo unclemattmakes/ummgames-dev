@@ -1,2 +1,4 @@
 allowBuilds:
+  # Types only: the shell in runtime/desktop/ is typechecked against it; no binary is fetched.
+  electron: false
   esbuild: true

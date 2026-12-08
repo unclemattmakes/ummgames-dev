@@ -1,5 +1,6 @@
 import type { GpuConfig, WorktreeConfig } from './agent/config.js'
 import type { LoudnessConfig } from './audio/index.js'
+import type { DesktopConfig } from './desktop/index.js'
 import type { GuardConfig } from './guard/config.js'
 import type { CaptureConfig, LoopConfig, StoreConfig } from './media/index.js'
 import type { RuntimeConfig, RuntimeSource } from './runtime/config.js'
@@ -7,6 +8,7 @@ import type { PortalCheckConfig } from './testing/index.js'
 
 export type {
   CaptureConfig,
+  DesktopConfig,
   GpuConfig,
   GuardConfig,
   LoopConfig,
@@ -42,6 +44,8 @@ export interface UmmDevConfig {
   loudness?: LoudnessConfig
   /** `umm-dev portal check`. docs/portal.md */
   portal?: PortalCheckConfig
+  /** `umm-dev desktop check`. docs/desktop.md */
+  desktop?: DesktopConfig
 }
 
 /**

@@ -57,8 +57,12 @@ describe('runtime/', () => {
         ...text.matchAll(/\b(?:import|export)\b[^'";]*?\sfrom\s*['"]([^'"]+)['"]/g),
         ...text.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm),
         ...text.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g),
+        ...text.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g),
       ].map((m) => /** @type {string} */ (m[1]))
       for (const s of specs) {
+        // Node's own modules travel with Node: only a file that runs there (the desktop shell)
+        // names them.
+        if (s.startsWith('node:')) continue
         if (!s.startsWith('.')) {
           expect(
             RUNTIME_PACKAGES,

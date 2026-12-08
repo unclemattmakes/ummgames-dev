@@ -258,7 +258,7 @@ function place({ runtimePath, dest, root, namedOne, force, dryRun, hint, text: m
  * depends on, and that this repo has as a devDependency so the runtime typecheck covers them.
  * Anything else a runtime file needs travels with it, in its own folder.
  */
-export const RUNTIME_PACKAGES = ['three']
+export const RUNTIME_PACKAGES = ['three', 'electron']
 
 /**
  * The package a bare import names: `three` for `three/examples/jsm/x.js`, `@a/b` for `@a/b/c`.
@@ -286,7 +286,10 @@ export function missingPackages(dest, root) {
     ),
   )
   const text = fs.readFileSync(dest, 'utf8')
-  return [...text.matchAll(/(?:import|export)[^'"]*?from\s*['"]([^'"./][^'"]*)['"]/g)]
+  return [
+    ...text.matchAll(/(?:import|export)[^'"]*?from\s*['"]([^'"./][^'"]*)['"]/g),
+    ...text.matchAll(/\brequire\(\s*['"]([^'"./][^'"]*)['"]\s*\)/g),
+  ]
     .map((m) => packageOf(/** @type {string} */ (m[1])))
     .filter((p, i, a) => a.indexOf(p) === i && !p.startsWith('node:') && !listed.has(p))
 }
@@ -299,11 +302,14 @@ export function missingPackages(dest, root) {
  */
 export function missingSiblings(dest) {
   const text = fs.readFileSync(dest, 'utf8')
-  const specs = [...text.matchAll(/(?:import|export)[^'"]*?from\s*['"](\.{1,2}\/[^'"]+)['"]/g)]
+  const specs = [
+    ...text.matchAll(/(?:import|export)[^'"]*?from\s*['"](\.{1,2}\/[^'"]+)['"]/g),
+    ...text.matchAll(/\brequire\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g),
+  ]
     .map((m) => /** @type {string} */ (m[1]))
     .filter((s, i, a) => a.indexOf(s) === i)
   const dir = path.dirname(dest)
-  const exts = ['', '.ts', '.tsx', '.js', '.mjs', '.d.ts', '/index.ts']
+  const exts = ['', '.ts', '.tsx', '.js', '.mjs', '.cjs', '.d.ts', '/index.ts']
   return specs.filter((s) => {
     const base = path.resolve(dir, s.replace(/\.js$/, ''))
     return !exts.some((e) => fs.existsSync(base + e)) && !fs.existsSync(path.resolve(dir, s))

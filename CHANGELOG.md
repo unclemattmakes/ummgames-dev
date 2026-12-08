@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.24.0 (2026-12-08)
+
+- **New: `runtime/desktop/`, an Electron shell for Steam.** A game's Vite build in a window of
+  its own, on Windows and on the Steam Deck through Proton: `dist/` served over a private
+  `app://` scheme pinned inside the folder, fullscreen unless the player chose a window
+  (`display.json`), F11 and Alt+Enter, saves as files with a backup for Steam Cloud, logs the
+  page sends whole, and HID devices granted with no chooser (`DUALSENSE`). The bridge on
+  `window` has `quit`, `saves`, `fullscreen` and one method per log. The game's `main.cjs` calls
+  `startShell({ title, envPrefix, bridge, channel, hid, logs })`. See
+  [docs/desktop.md](docs/desktop.md).
+- **New: `@ummgames/dev/desktop`.** `desktopBuilder(options)` is the electron-builder config: the
+  shell's files and `dist/` only, no asar, the Windows `dir` target, with the app id, name, exe,
+  copyright and icon as options. `runShellChecks`, `launchDesktop`, `pressKey`, `isFullscreen`
+  and `createChecks` drive the packaged exe with Playwright.
+- **New: `umm-dev desktop check`,** which runs the shell's checks on the packaged exe: the
+  bridge, F11 and Alt+Enter and the page hearing them, IndexedDB and localStorage across a
+  relaunch, saves as files, a refused broken write and a name that cannot leave its folder, a
+  backup, and the chosen window at the next launch. Settings in `desktop` in
+  `umm-dev.config.mjs`.
+- **Changed: `RUNTIME_PACKAGES` is `three` and `electron`, and `require()` counts as an import.**
+  `umm-dev copy` warns when a copy requires a package the game does not list or a sibling it
+  did not copy, as it does for `import`. `electron` is a devDependency here at 44.9.3, for the
+  shell's typecheck only (`tsconfig.desktop.json`); its binary is never fetched.
+- **Taken on the rec (2026-12-08):** the shell is runtime code, copied, not a linked module:
+  it ships inside the exe, and a linked one would have to be packaged from `node_modules` with
+  the rest of the kit. The game keeps a `main.cjs` of its own with its settings, so a copy stays
+  untouched. The builder config is a JS helper, not a YAML preset, so the game's values are
+  options and nothing is merged by hand. The preload gets its settings through one argument,
+  since a sandboxed preload can require only `electron`. The check holds only what every shell
+  does; a game's own steps (a Quit item, a settings page) stay in its own script, which calls
+  `runShellChecks` first.
+- **To take it:** `pnpm update @ummgames/dev`. A game with its own Electron shell: diff it
+  against `runtime/desktop/`, then `umm-dev copy desktop --to electron/` (`--force` over files
+  the game has, after the diff), and write `electron/main.cjs` as a `startShell` call with the
+  old shell's title, env prefix, bridge name and IPC channel prefix, so players' saves, launch
+  options and the page's bridge stay the same. Replace `electron-builder.yml` with an
+  `electron-builder.js` that exports `desktopBuilder({ ... })`, and delete the yml, which
+  electron-builder reads first. Add `desktop` to `umm-dev.config.mjs`, and call
+  `runShellChecks` at the top of the game's own check, dropping its steps the shell's now cover.
+  Package and run the check; the packaged files should match the old build's except the shell.
+
 ## 0.23.0 (2026-12-08)
 
 - **New: `runtime/render/merge.ts`, fewer draw calls for a still scene of placed models.** A

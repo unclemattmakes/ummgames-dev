@@ -53,7 +53,7 @@ public, so installing needs no credentials.
   sequencer (pitch, form, conductor, step clock) and its instruments, a sim's seeded random
   numbers, deterministic math and fixed step, a site Worker's security headers, the core of a
   leaderboard server ([docs/board.md](docs/board.md)), a web portal's SDK adapter
-  ([docs/portal.md](docs/portal.md)).
+  ([docs/portal.md](docs/portal.md)), an Electron shell for Steam ([docs/desktop.md](docs/desktop.md)).
   - `umm-dev copy <path>` writes one of those files into the game. Line 1 is a header naming this
     repo, the version and the path, plus a hash of the body. From then on the game owns its copy.
   - `umm-dev drift` shows, for each copy, whether the game changed it and whether the installed
@@ -79,6 +79,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev worktree` | Hydrate a new git worktree, or remove one without following its links | [agent](docs/agent.md) |
 | `umm-dev merge` | Resolve markdown append and table-row conflicts, by hand or as a merge driver | [agent](docs/agent.md) |
 | `umm-dev guard` | Repo guards: em dashes, CLAUDE.md size, a path denylist, git hooks | [guard](docs/guard.md) |
+| `umm-dev desktop` | `desktop check` drives a packaged desktop build and fails if the shell breaks: fullscreen keys, storage, saves, the window | [desktop](docs/desktop.md) |
 | `umm-dev perf` | `perf top` sums a CPU profile's self time by function; `perf places` measures draw calls, frame time and stills in each of the game's places, one checkout against another | [perf](docs/perf.md) |
 | `umm-dev questions` | Retired 2026-12-03: lists what an old questions file still holds while a repo retires it | [questions](docs/answering.md) |
 
@@ -109,6 +110,7 @@ Each section's keys and defaults are in a "Config" table on its area's page:
 | `guard` | `guard` | [guard.md](docs/guard.md) |
 | `runtime` | `copy`, `drift` | [runtime.md](docs/runtime.md) |
 | `loudness` | `loudness` | [audio.md](docs/audio.md) |
+| `desktop` | `desktop check` | [desktop.md](docs/desktop.md) |
 
 The root is the nearest folder at or above the working directory that holds a `package.json`, so
 commands work from a subfolder or from a git worktree. A section merges over the defaults one
@@ -183,6 +185,9 @@ numbers and code from the game's source; `typescript` is an optional peer a game
 ([docs/making-of.md](docs/making-of.md)).
 `@ummgames/dev/perf` is the code behind `umm-dev perf`: a places run, a Vite server per checkout,
 Chrome on the GPU, a draw counter and a pixel diff ([docs/perf.md](docs/perf.md)).
+`@ummgames/dev/desktop` is the linked half of the desktop shell: the electron-builder config and
+the check that drives the packaged exe; `runtime/desktop/` is the shell a game copies
+([docs/desktop.md](docs/desktop.md)).
 `@ummgames/dev/voice` is the shared half of a game's voice tools: ElevenLabs requests with the key
 read in one place, Scribe transcripts, the best of a few seeds by its words, ffmpeg cuts for spoken
 and sung takes, and bins of pieces for the page. `runtime/audio/voice.ts` is the player a game

@@ -1,0 +1,45 @@
+// @ts-check
+/**
+ * The desktop shell's preload: the game's ways out of the page, on `window[bridge]`.
+ *
+ * - `quit()` closes the game.
+ * - `saves.read(name)` and `saves.write(name, text)` read and write the save files
+ *   (`saves.cjs`). The read is synchronous, so a page can load its saves at boot, before
+ *   anything draws.
+ * - `fullscreen.get()`, `fullscreen.set(on)` and `fullscreen.onChange(fn)` read, set and follow
+ *   the window, however it changed (F11, Alt+Enter, the game's settings).
+ * - one method per log the shell keeps (`logs` in `shell.cjs`): `<method>(text)` writes it whole
+ *   beside the saves.
+ *
+ * Sandboxed, so it requires nothing but `electron`. `shell.cjs` hands it the bridge's name, the
+ * channel prefix and the log methods as one argument, `--umm-shell=<JSON>`.
+ */
+const { contextBridge, ipcRenderer } = require('electron')
+
+/** @type {{ bridge: string, channel: string, logs: string[] }} */
+const config = (() => {
+  const arg = process.argv.find((a) => a.startsWith('--umm-shell='))
+  if (!arg) throw new Error('preload.cjs: no --umm-shell argument; start the window from shell.cjs')
+  return JSON.parse(decodeURIComponent(arg.slice('--umm-shell='.length)))
+})()
+const ch = (/** @type {string} */ name) => `${config.channel}:${name}`
+
+/** @type {Record<string, unknown>} */
+const api = {
+  quit: () => ipcRenderer.send(ch('quit')),
+  saves: {
+    read: (/** @type {unknown} */ name) => ipcRenderer.sendSync(ch('readSave'), String(name)),
+    write: (/** @type {unknown} */ name, /** @type {unknown} */ text) =>
+      ipcRenderer.send(ch('writeSave'), String(name), String(text)),
+  },
+  fullscreen: {
+    get: () => ipcRenderer.sendSync(ch('isFullscreen')) === true,
+    set: (/** @type {unknown} */ on) => ipcRenderer.send(ch('setFullscreen'), on === true),
+    onChange: (/** @type {(on: boolean) => void} */ fn) =>
+      ipcRenderer.on(ch('fullscreen'), (_event, on) => fn(on === true)),
+  },
+}
+for (const method of config.logs)
+  api[method] = (/** @type {unknown} */ text) => ipcRenderer.send(ch(method), String(text))
+
+contextBridge.exposeInMainWorld(config.bridge, api)
