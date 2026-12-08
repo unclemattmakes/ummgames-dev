@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { packageOf, RUNTIME_PACKAGES } from '../../src/runtime/copy.mjs'
+import { RUNTIME_PACKAGES, runtimeImportAllowed } from '../../src/runtime/copy.mjs'
 import { commentStyleFor } from '../../src/runtime/header.mjs'
 import { listRuntime, PACKAGE_ROOT } from '../../src/runtime/source.mjs'
 import { cleanup, makeGame, read } from './fixture.mjs'
@@ -43,6 +43,15 @@ describe('runtime/', () => {
     expect(text).not.toMatch(/^.*(Copied|Forked) from/)
   })
 
+  it('lets electron and node: modules only into the desktop shell, and three anywhere', () => {
+    expect(runtimeImportAllowed('desktop', 'electron')).toBe(true)
+    expect(runtimeImportAllowed('desktop', 'node:fs')).toBe(true)
+    expect(runtimeImportAllowed('render', 'electron')).toBe(false)
+    expect(runtimeImportAllowed('render', 'node:fs')).toBe(false)
+    expect(runtimeImportAllowed('render', 'three/examples/jsm/x.js')).toBe(true)
+    expect(runtimeImportAllowed('desktop', 'left-pad')).toBe(false)
+  })
+
   it('names only packages this repo typechecks the runtime against', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
     for (const p of RUNTIME_PACKAGES) expect(pkg.devDependencies, p).toHaveProperty(p)
@@ -60,14 +69,13 @@ describe('runtime/', () => {
         ...text.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g),
       ].map((m) => /** @type {string} */ (m[1]))
       for (const s of specs) {
-        // Node's own modules travel with Node: only a file that runs there (the desktop shell)
-        // names them.
-        if (s.startsWith('node:')) continue
+        // Node's own modules and electron only in the desktop shell, which runs there; three
+        // anywhere (RUNTIME_SCOPES).
         if (!s.startsWith('.')) {
           expect(
-            RUNTIME_PACKAGES,
-            `${s}: bare imports do not travel with a copy (only RUNTIME_PACKAGES may be named)`,
-          ).toContain(packageOf(s))
+            runtimeImportAllowed(/** @type {string} */ (top), s),
+            `${s}: bare imports do not travel with a copy (only RUNTIME_PACKAGES, in their RUNTIME_SCOPES)`,
+          ).toBe(true)
           continue
         }
         const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), s))

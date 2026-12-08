@@ -7,18 +7,25 @@
  * a crash at any point leaves a whole save. Sync on purpose: the writes are small, and each one is
  * on disk before the shell takes the next message, so Quit can never overtake a save.
  *
- * A save's name is lower-case letters only (`meta`, `settings`): anything else is refused, so a
- * name can never reach outside the folder.
+ * A save's name is lower-case letters only (`meta`, `settings`), and not a Windows device name
+ * (`con`, `nul`, `aux`, `prn`): anything else is refused, so a name can never reach outside the
+ * folder or open a device.
  */
 
 const fs = require('node:fs')
 const path = require('node:path')
 
-/** The largest save, in characters. */
+/** The largest save, in bytes of UTF-8. */
 const MAX_BYTES = 4 * 1024 * 1024
 
-/** @param {string} dir @param {string} name */
-const fileFor = (dir, name) => (/^[a-z]+$/.test(name) ? path.join(dir, `${name}.json`) : null)
+/** Names Windows keeps for devices, with any extension. Digits are already refused (com1, lpt1). */
+const DEVICES = Object.freeze(['con', 'nul', 'aux', 'prn'])
+
+/** @param {string} dir @param {unknown} name */
+const fileFor = (dir, name) =>
+  typeof name === 'string' && /^[a-z]+$/.test(name) && !DEVICES.includes(name)
+    ? path.join(dir, `${name}.json`)
+    : null
 
 /** A file's text when it is one whole JSON value; else null. @param {string} file */
 function whole(file) {
@@ -52,7 +59,7 @@ function readSave(dir, name) {
  */
 function writeSave(dir, name, text) {
   const file = fileFor(dir, name)
-  if (!file || typeof text !== 'string' || text.length > MAX_BYTES) return false
+  if (!file || typeof text !== 'string' || Buffer.byteLength(text) > MAX_BYTES) return false
   try {
     JSON.parse(text)
     fs.mkdirSync(dir, { recursive: true })
@@ -66,4 +73,4 @@ function writeSave(dir, name, text) {
   }
 }
 
-module.exports = { readSave, writeSave, MAX_BYTES }
+module.exports = { readSave, writeSave, MAX_BYTES, DEVICES }

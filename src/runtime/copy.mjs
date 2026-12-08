@@ -261,6 +261,26 @@ function place({ runtimePath, dest, root, namedOne, force, dryRun, hint, text: m
 export const RUNTIME_PACKAGES = ['three', 'electron']
 
 /**
+ * The runtime folders a package, or Node's own modules (`node:`), may be named in, when not
+ * every folder: Electron and Node run only the desktop shell; a page has neither.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const RUNTIME_SCOPES = Object.freeze({ electron: ['desktop'], 'node:': ['desktop'] })
+
+/**
+ * True when a file in `runtime/<folder>/` may import `spec` by name: a package in
+ * `RUNTIME_PACKAGES`, or a `node:` module, each only in the folders `RUNTIME_SCOPES` gives it.
+ * @param {string} folder the folder under runtime/: `desktop`, `render`
+ * @param {string} spec a bare import: `three`, `electron`, `node:fs`
+ */
+export function runtimeImportAllowed(folder, spec) {
+  const key = spec.startsWith('node:') ? 'node:' : packageOf(spec)
+  if (key !== 'node:' && !RUNTIME_PACKAGES.includes(key)) return false
+  const scope = RUNTIME_SCOPES[key]
+  return !scope || scope.includes(folder)
+}
+
+/**
  * The package a bare import names: `three` for `three/examples/jsm/x.js`, `@a/b` for `@a/b/c`.
  * @param {string} spec
  */

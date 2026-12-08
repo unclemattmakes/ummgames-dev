@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const DIR = fileURLToPath(new URL('../../runtime/desktop', import.meta.url))
-const { readSave, writeSave } = require(path.join(DIR, 'saves.cjs'))
+const { readSave, writeSave, MAX_BYTES } = require(path.join(DIR, 'saves.cjs'))
 
 describe('desktop/saves.cjs', () => {
   let dir = ''
@@ -58,6 +58,22 @@ describe('desktop/saves.cjs', () => {
     }
     expect(fs.existsSync(path.join(dir, '..', 'evil.json'))).toBe(false)
   })
+
+  it('refuses the names Windows keeps for devices', () => {
+    for (const name of ['con', 'nul', 'aux', 'prn', 'com1', 'lpt9']) {
+      expect(writeSave(dir, name, '{}'), name).toBe(false)
+      expect(readSave(dir, name), name).toBeNull()
+    }
+    expect(fs.readdirSync(dir)).toEqual([])
+  })
+
+  it('measures a save in bytes, not characters', () => {
+    // Each é is one character and two bytes: under the cap counted in characters, over in bytes.
+    const text = JSON.stringify('é'.repeat(MAX_BYTES / 2 + 8))
+    expect(text.length).toBeLessThan(MAX_BYTES)
+    expect(writeSave(dir, 'meta', text)).toBe(false)
+    expect(writeSave(dir, 'meta', JSON.stringify('é'.repeat(1000)))).toBe(true)
+  })
 })
 
 /**
@@ -86,6 +102,12 @@ function fakeElectron(userData) {
     exposed: {},
     /** @type {any[]} */
     sent: [],
+    /** @type {string[]} */
+    opened: [],
+    /** @type {Record<string, Function>} */
+    perms: {},
+    /** @type {[string, Function][]} */
+    listeners: [],
   }
   /** @type {(v?: unknown) => void} */
   let resolveReady = () => {}
@@ -101,16 +123,28 @@ function fakeElectron(userData) {
       this.events = {}
       /** @type {Function | null} */
       this.input = null
+      /** @type {Record<string, Function>} */
+      this.wc = {}
+      /** @type {Function | null} */
+      this.openHandler = null
+      this.destroyed = false
       this.url = ''
       this.webContents = {
-        on: (/** @type {string} */ _e, /** @type {Function} */ fn) => {
-          this.input = fn
+        on: (/** @type {string} */ e, /** @type {Function} */ fn) => {
+          this.wc[e] = fn
+          if (e === 'before-input-event') this.input = fn
+        },
+        setWindowOpenHandler: (/** @type {Function} */ fn) => {
+          this.openHandler = fn
         },
         send: (/** @type {unknown[]} */ ...a) => rec.sent.push(a),
       }
       windows.push(this)
     }
     removeMenu() {}
+    isDestroyed() {
+      return this.destroyed
+    }
     /** @param {string} e @param {Function} fn */
     on(e, fn) {
       this.events[e] = fn
@@ -155,12 +189,23 @@ function fakeElectron(userData) {
       },
     },
     net: { fetch: (/** @type {string} */ url) => ({ fetched: url }) },
+    shell: {
+      openExternal: async (/** @type {string} */ url) => {
+        rec.opened.push(url)
+      },
+    },
     session: {
       defaultSession: {
-        setDevicePermissionHandler: () => {
+        setDevicePermissionHandler: (/** @type {Function} */ fn) => {
           rec.hidGranted = true
+          rec.perms.device = fn
         },
-        setPermissionCheckHandler: () => {},
+        setPermissionCheckHandler: (/** @type {Function} */ fn) => {
+          rec.perms.check = fn
+        },
+        setPermissionRequestHandler: (/** @type {Function} */ fn) => {
+          rec.perms.request = fn
+        },
         on: () => {},
       },
     },
@@ -175,7 +220,12 @@ function fakeElectron(userData) {
         rec.sent.push(a)
         return true
       },
-      on: () => {},
+      on: (/** @type {string} */ c, /** @type {Function} */ fn) => {
+        rec.listeners.push([c, fn])
+      },
+      removeListener: (/** @type {string} */ c, /** @type {Function} */ fn) => {
+        rec.listeners = rec.listeners.filter(([k, f]) => k !== c || f !== fn)
+      },
     },
   }
   // The shell's own `then` was added first, so it has run once this resolves.
@@ -302,6 +352,156 @@ describe('desktop/shell.cjs', () => {
     expect(f.rec.switches).toContainEqual(['use-angle', 'swiftshader'])
     expect(f.rec.ipc['game:quit']).toBeTypeOf('function')
   })
+
+  it('keeps the window on the game: no navigation away, no new windows, allowed sites outside', async () => {
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron).startShell({
+      title: 'My Game',
+      external: ['https://store.example.com/any/path'],
+    })
+    await f.ready()
+    const win = f.rec.windows[0]
+    /** @param {string} event @param {string} url */
+    const go = (event, url) => {
+      let stopped = false
+      win.wc[event]({
+        url,
+        preventDefault() {
+          stopped = true
+        },
+      })
+      return stopped
+    }
+    expect(go('will-navigate', 'app://bundle/index.html?x=1')).toBe(false)
+    expect(go('will-navigate', 'https://evil.example.org/')).toBe(true)
+    expect(go('will-navigate', 'file:///C:/Windows/')).toBe(true)
+    expect(go('will-navigate', 'https://store.example.com/app/1')).toBe(true)
+    expect(go('will-redirect', 'https://store.example.com/app/1')).toBe(true)
+    expect(go('will-redirect', 'app://bundle/b.html')).toBe(false)
+    expect(win.openHandler({ url: 'https://evil.example.org/' })).toEqual({ action: 'deny' })
+    expect(win.openHandler({ url: 'https://store.example.com/news' })).toEqual({ action: 'deny' })
+    expect(win.openHandler({ url: 'http://store.example.com/news' })).toEqual({ action: 'deny' })
+    expect(f.rec.opened).toEqual([
+      'https://store.example.com/app/1',
+      'https://store.example.com/news',
+    ])
+  })
+
+  it('refuses an external origin that is not https', () => {
+    const f = fakeElectron(tmp)
+    const { startShell } = loadWith('shell.cjs', f.electron)
+    expect(() => startShell({ title: 'G', external: ['http://example.com'] })).toThrow(/https/)
+  })
+
+  it('grants permissions to the game alone, and HID only from its list', async () => {
+    const f = fakeElectron(tmp)
+    const { startShell, DUALSENSE } = loadWith('shell.cjs', f.electron)
+    startShell({ title: 'G', hid: [DUALSENSE] })
+    await f.ready()
+    const { check, request, device } = /** @type {Record<string, Function>} */ (f.rec.perms)
+    const pad = { vendorId: 0x054c, productId: 0x0ce6 }
+    const other = { vendorId: 0x1234, productId: 1 }
+    expect(check(null, 'fullscreen', 'app://bundle', {})).toBe(true)
+    expect(check(null, 'media', 'https://evil.example.org', {})).toBe(false)
+    expect(check(null, 'hid', 'app://bundle', { device: pad })).toBe(true)
+    expect(check(null, 'hid', 'app://bundle', { device: other })).toBe(false)
+    expect(check(null, 'hid', 'https://evil.example.org', { device: pad })).toBe(false)
+    /** @type {boolean[]} */
+    const said = []
+    request(null, 'pointerLock', (/** @type {boolean} */ ok) => said.push(ok), {
+      requestingUrl: 'app://bundle/index.html',
+    })
+    request(null, 'media', (/** @type {boolean} */ ok) => said.push(ok), {
+      requestingUrl: 'https://evil.example.org/',
+    })
+    expect(said).toEqual([true, false])
+    expect(device({ origin: 'app://bundle', deviceType: 'hid', device: pad })).toBe(true)
+    expect(device({ origin: 'https://evil.example.org', deviceType: 'hid', device: pad })).toBe(
+      false,
+    )
+    expect(device({ origin: 'app://bundle', deviceType: 'hid', device: other })).toBe(false)
+  })
+
+  it('guards permissions with no HID list too, and grants no HID then', async () => {
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
+    await f.ready()
+    const { check, request } = /** @type {Record<string, Function>} */ (f.rec.perms)
+    expect(check(null, 'hid', 'app://bundle', {})).toBe(false)
+    expect(check(null, 'clipboard-read', 'https://evil.example.org', {})).toBe(false)
+    /** @type {boolean[]} */
+    const said = []
+    request(null, 'hid', (/** @type {boolean} */ ok) => said.push(ok), {
+      requestingUrl: 'app://bundle/',
+    })
+    expect(said).toEqual([false])
+  })
+
+  it.each([
+    ['quit', 'q.json'],
+    ['saves', 'q.json'],
+    ['writeSave', 'q.json'],
+    ['setFullscreen', 'q.json'],
+    ['a-b', 'q.json'],
+    ['log', '../out.json'],
+    ['log', 'saves/meta.json'],
+    ['log', 'Saves\\meta.json'],
+    ['log', 'display.json'],
+    ['log', path.resolve(os.tmpdir(), 'abs.json')],
+    ['log', ''],
+  ])('refuses a log named %j writing %j', (method, file) => {
+    const f = fakeElectron(tmp)
+    const { startShell } = loadWith('shell.cjs', f.electron)
+    expect(() => startShell({ title: 'G', logs: { [method]: { file } } })).toThrow(/startShell: /)
+  })
+
+  it('writes overlapping logs through temp files of their own, the newest last', async () => {
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron).startShell({
+      title: 'G',
+      logs: { voiceLog: { file: 'logs/voice.json' } },
+    })
+    const send = /** @type {Function} */ (f.rec.ipc['game:voiceLog'])
+    // Hold both writes, then finish the newer first: the older must not land over it.
+    /** @type {{ file: string, text: string, cb: (err: Error | null) => void }[]} */
+    const held = []
+    const real = fs.writeFile
+    // @ts-expect-error a stand-in that holds each write until the test lets it finish
+    fs.writeFile = (file, text, cb) => held.push({ file, text, cb })
+    try {
+      send({}, '[1]')
+      send({}, '[2]')
+      for (let i = 0; i < 200 && held.length < 2; i++) await new Promise((r) => setTimeout(r, 5))
+    } finally {
+      fs.writeFile = real
+    }
+    // Each write makes its folder first, so the two may reach writeFile in either order.
+    const older = held.find((h) => h.text === '[1]')
+    const newer = held.find((h) => h.text === '[2]')
+    expect(older && newer).toBeTruthy()
+    expect(older?.file).not.toBe(newer?.file)
+    for (const h of held) fs.writeFileSync(h.file, h.text)
+    newer?.cb(null)
+    older?.cb(null)
+    const dir = path.join(tmp, 'logs')
+    for (let i = 0; i < 200; i++) {
+      if (fs.readdirSync(dir).length === 1) break
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    expect(fs.readdirSync(dir)).toEqual(['voice.json'])
+    expect(fs.readFileSync(path.join(dir, 'voice.json'), 'utf8')).toBe('[2]')
+  })
+
+  it('tells a closed window nothing when the fullscreen changes', async () => {
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
+    await f.ready()
+    const win = f.rec.windows[0]
+    win.destroyed = true
+    const before = f.rec.sent.length
+    win.events['leave-full-screen']()
+    expect(f.rec.sent.length).toBe(before)
+  })
 })
 
 describe('desktop/preload.cjs', () => {
@@ -330,6 +530,26 @@ describe('desktop/preload.cjs', () => {
       ['myg:isFullscreen'],
       ['myg:setFullscreen', false],
     ])
+  })
+
+  it('gives the page an unsubscribe for fullscreen changes, never Electron itself', () => {
+    const f = fakeElectron(os.tmpdir())
+    const arg = `--umm-shell=${encodeURIComponent(JSON.stringify({ bridge: 'b', channel: 'g', logs: [] }))}`
+    process.argv.push(arg)
+    try {
+      loadWith('preload.cjs', f.electron)
+    } finally {
+      process.argv.splice(process.argv.indexOf(arg), 1)
+    }
+    /** @type {boolean[]} */
+    const heard = []
+    const off = f.rec.exposed.b.fullscreen.onChange((/** @type {boolean} */ on) => heard.push(on))
+    expect(off).toBeTypeOf('function')
+    expect(f.rec.listeners.map(([c]) => c)).toEqual(['g:fullscreen'])
+    f.rec.listeners[0]?.[1]({}, true)
+    off()
+    expect(f.rec.listeners).toEqual([])
+    expect(heard).toEqual([true])
   })
 
   it('says how it must be started without its argument', () => {

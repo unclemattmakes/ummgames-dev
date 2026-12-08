@@ -189,7 +189,9 @@ describe('guard denylist', () => {
   })
 })
 
-describe('guard install-hooks', () => {
+// Real git commits through real hooks, each starting node: under a full parallel run on a loaded
+// machine one took over the default 5 s (2026-12-08, three times in four runs).
+describe('guard install-hooks', { timeout: 20_000 }, () => {
   it('writes hooks that block a commit, and leaves a hook it did not write alone', () => {
     const r = repo({ denylist: { ...RULES, maxBytes: 4096 } })
     // The game's node_modules/@ummgames/dev, as an install would leave it.

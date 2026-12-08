@@ -1327,7 +1327,8 @@ and `runtime/env.d.ts` are the folder's own tooling and are never listed.
 - **The game root** is the nearest folder at or above the current one holding a `package.json`.
 - **Each runtime file imports nothing outside its own folder**, so a folder copies as a unit.
   The one exception is a library the game already has, named by package: `render/bake.ts`,
-  `render/bend.ts` and `render/merge.ts` import `three`; `desktop/` requires `electron`. A
+  `render/bend.ts` and `render/merge.ts` import `three`; `desktop/` requires `electron` and Node's own modules, which
+  only `desktop/` may name (`RUNTIME_SCOPES` in `src/runtime/copy.mjs`). A
   `require()` counts as an import, for the copy's warnings and for the kit's own test.
   Each `.ts` file typechecks under `runtime/tsconfig.json` (strict, Bundler resolution, DOM,
   `types: []`); `desktop/` under `tsconfig.desktop.json` (checkJs, Node types).

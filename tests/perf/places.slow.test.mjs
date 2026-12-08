@@ -107,9 +107,11 @@ describe('a places run', () => {
       log: (l) => lines.push(l),
     })
     expect(report.errors).toEqual([])
-    // A warm-up, then two rounds of two roots, two places each.
-    expect(lines).toHaveLength(2 + 8)
-    expect(lines[0]).toMatch(/^_warm r-1 hall/)
+    // The renderer once, plainly; a warm-up, then two rounds of two roots, two places each.
+    expect(lines[0]).toBe(`renderer: ${report.gpu}`)
+    expect(lines).toHaveLength(1 + 2 + 8)
+    expect(lines[1]).toMatch(/^_warm r-1 hall/)
+    expect(report.warnings).toEqual([])
     expect(report.results.before?.hall?.calls).toEqual([3, 3])
     expect(report.results.after?.cellar?.calls).toEqual([4, 4])
     expect(report.results.after?.hall?.ms).toHaveLength(4)
@@ -123,7 +125,7 @@ describe('a places run', () => {
       ['hall', 'after'],
       ['cellar', 'after'],
     ])
-    for (const d of report.diffs) expect(d.over).toBeGreaterThan(0)
+    for (const d of report.diffs) expect('over' in d && d.over).toBeGreaterThan(0)
     expect(fs.existsSync(path.join(out, 'diff-before-after-cellar.png'))).toBe(true)
     expect(fs.readFileSync(path.join(out, 'table.md'), 'utf8')).toContain('| hall | 3 |')
     expect(JSON.parse(fs.readFileSync(path.join(out, 'results.json'), 'utf8'))).toEqual(

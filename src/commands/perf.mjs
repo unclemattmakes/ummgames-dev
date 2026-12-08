@@ -34,8 +34,9 @@ const HELP = `usage: umm-dev perf top <profile.cpuprofile> [n] [--json]
     --roots   checkouts to hold against each other, name=dir, the first the base (default here=.)
     --rounds  rounds; from 2 the roots alternate, so a drift in the machine falls on both (default 1)
     --size    the viewport, WxH (default 1920x1080; 1280x800 with --deck)
-    --deck    a Deck-class machine: 1280x800, the low-power GPU, the CPU throttled 2x
-    --igpu    Chrome on the low-power GPU
+    --deck    a Deck-class machine: 1280x800, the low-power GPU asked for, the CPU throttled 2x
+    --igpu    ask Chrome for the low-power GPU (honoured on macOS; on Windows, Windows picks
+              Chrome's GPU); the run prints the renderer and warns when it did not change
     --cpu     Chrome's CPU throttle while frames are timed (default 1; 2 with --deck)
     --only    only these places
     --out     where the files go (default captures/perf)

@@ -40,7 +40,11 @@ export const GPU_LAUNCH_ARGS = [
   ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []),
 ]
 
-/** Chrome flags for the low-power GPU of a dual-GPU machine. */
+/**
+ * Chrome flags asking for the low-power GPU of a dual-GPU machine. Chrome honours
+ * `--force_low_power_gpu` on macOS only; on Windows, Windows picks Chrome's GPU (Settings, System,
+ * Display, Graphics). `runPlaces` says when a run with these drew on the same GPU as a plain one.
+ */
 export const IGPU_LAUNCH_ARGS = [
   '--force_low_power_gpu',
   '--use-webgpu-power-preference=force-low-power',
@@ -111,6 +115,70 @@ export async function launchGpuChrome(options = {}) {
     },
     () => {},
   )
+}
+
+/**
+ * The renderer a plain GPU Chrome draws with, on a blank canvas: what `--igpu` is held against.
+ * @param {{ args?: string[], channel?: string }} [options]
+ * @returns {Promise<string>}
+ */
+export async function plainRenderer(options = {}) {
+  const browser = await launchGpuChrome(options)
+  try {
+    const page = await browser.newPage()
+    await page.setContent('<canvas></canvas>')
+    return await gpuRenderer(page)
+  } finally {
+    await browser.close()
+  }
+}
+
+/**
+ * A warning when a low-power run drew on the same GPU as a plain one, else null.
+ * @param {string} plain the plain run's renderer
+ * @param {string} low the low-power run's renderer
+ * @returns {string | null}
+ */
+export function igpuWarning(plain, low) {
+  if (!plain || !low || plain !== low) return null
+  return `the low-power GPU was asked for, but Chrome drew on ${low}, the same as a plain run. Chrome honours that switch on macOS only; on Windows set Chrome to "Power saving" in Settings, System, Display, Graphics, or read these numbers as ${low}'s.`
+}
+
+/**
+ * Each other root's first-round stills against the first root's, written beside them as
+ * `diff-<first>-<root>-<place>.png`. A pair that cannot be compared (a size mismatch, a broken
+ * file) is recorded with its error; the rest still run.
+ * @param {string} out
+ * @param {string[]} names the roots' names, the first compared against
+ * @param {string[]} places
+ * @returns {PlacesReport['diffs']}
+ */
+export function diffStills(out, names, places) {
+  /** @type {PlacesReport['diffs']} */
+  const diffs = []
+  const [first, ...others] = names
+  if (first === undefined) return diffs
+  for (const place of places)
+    for (const other of others) {
+      const a = path.join(out, `${first}-r0-${place}.png`)
+      const b = path.join(out, `${other}-r0-${place}.png`)
+      if (!fs.existsSync(a) || !fs.existsSync(b)) continue
+      try {
+        const d = diffPngs(fs.readFileSync(a), fs.readFileSync(b))
+        fs.writeFileSync(path.join(out, `diff-${first}-${other}-${place}.png`), d.png)
+        diffs.push({
+          place,
+          root: other,
+          differ: d.differ,
+          share: d.share,
+          over: d.over,
+          max: d.max,
+        })
+      } catch (e) {
+        diffs.push({ place, root: other, error: /** @type {Error} */ (e).message })
+      }
+    }
+  return diffs
 }
 
 /**
@@ -361,6 +429,15 @@ export async function runPlaces(spec, options) {
   /** @type {Record<string, Record<string, PlaceResult>>} */
   const results = {}
   let gpu = ''
+  /** @type {string[]} */
+  const warnings = []
+  // What a plain run draws on, to hold a low-power run against.
+  const plain = igpu
+    ? await plainRenderer({
+        ...(options.launchArgs ? { args: options.launchArgs } : {}),
+        ...(options.channel ? { channel: options.channel } : {}),
+      }).catch(() => '')
+    : ''
   const browser = await launchGpuChrome({
     igpu,
     ...(options.launchArgs ? { args: options.launchArgs } : {}),
@@ -381,7 +458,17 @@ export async function runPlaces(spec, options) {
       // Polled on a timer: the page's animation frames may be stubbed out.
       await page.waitForFunction(spec.ready, null, { timeout: 90_000, polling: 100 })
       await installFrame(page, spec.frame)
-      gpu ||= await gpuRenderer(page, canvas)
+      if (!gpu) {
+        gpu = await gpuRenderer(page, canvas)
+        log(
+          `renderer: ${gpu || 'unnamed'}${igpu ? ` (asked for the low-power GPU; a plain run draws on ${plain || 'an unnamed GPU'})` : ''}`,
+        )
+        const w = igpu ? igpuWarning(plain, gpu) : null
+        if (w) {
+          warnings.push(w)
+          log(`warning: ${w}`)
+        }
+      }
       return page
     }
     for (const { round, root } of passOrder(roots, rounds, options.warm ?? true)) {
@@ -431,26 +518,9 @@ export async function runPlaces(spec, options) {
   }
 
   const names = roots.map((r) => r.name)
-  /** @type {PlacesReport['diffs']} */
-  const diffs = []
-  const [first, ...others] = names
-  if (first !== undefined)
-    for (const place of places)
-      for (const other of others) {
-        const a = path.join(out, `${first}-r0-${place}.png`)
-        const b = path.join(out, `${other}-r0-${place}.png`)
-        if (!fs.existsSync(a) || !fs.existsSync(b)) continue
-        const d = diffPngs(fs.readFileSync(a), fs.readFileSync(b))
-        fs.writeFileSync(path.join(out, `diff-${first}-${other}-${place}.png`), d.png)
-        diffs.push({
-          place,
-          root: other,
-          differ: d.differ,
-          share: d.share,
-          over: d.over,
-          max: d.max,
-        })
-      }
+  const first = names[0]
+  const diffs = diffStills(out, names, places)
+  for (const d of diffs) if ('error' in d) errors.push(`still ${d.root} ${d.place}: ${d.error}`)
   const head = `Draw calls a frame (the most in ${spec.measure?.drawFrames ?? 6} frames) and frame time (ms: the best and the median of every run of ${spec.measure?.frames ?? 120} frames, ${spec.measure?.runs ?? 3} a place a round) at ${width}x${height}, ${rounds} round(s), CPU throttle ${cpu}x, on ${gpu || 'an unnamed GPU'}.`
   const table = [
     head,
@@ -463,14 +533,26 @@ export async function runPlaces(spec, options) {
           '',
           '| Place | Root | Pixels | Share | Over 16 | Max |',
           '| :-- | :-- | --: | --: | --: | --: |',
-          ...diffs.map(
-            (d) =>
-              `| ${d.place} | ${d.root} | ${d.differ} | ${(100 * d.share).toFixed(3)}% | ${d.over} | ${d.max} |`,
+          ...diffs.map((d) =>
+            'error' in d
+              ? `| ${d.place} | ${d.root} | not compared: ${d.error} | | | |`
+              : `| ${d.place} | ${d.root} | ${d.differ} | ${(100 * d.share).toFixed(3)}% | ${d.over} | ${d.max} |`,
           ),
         ]
       : []),
+    ...warnings.flatMap((w) => ['', `Warning: ${w}`]),
   ].join('\n')
   fs.writeFileSync(path.join(out, 'table.md'), `${table}\n`)
   fs.writeFileSync(path.join(out, 'results.json'), `${JSON.stringify(results, null, 2)}\n`)
-  return { results, table, diffs, errors: [...new Set(errors)], gpu, width, height, cpu }
+  return {
+    results,
+    table,
+    diffs,
+    errors: [...new Set(errors)],
+    warnings,
+    gpu,
+    width,
+    height,
+    cpu,
+  }
 }

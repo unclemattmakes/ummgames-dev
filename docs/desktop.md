@@ -69,8 +69,9 @@ requires `electron` and `./saves.cjs`; the window loads `./preload.cjs`, beside 
 | `minWidth`, `minHeight` | number | `960`, `540` | The smallest window. |
 | `backgroundColor` | string | `'#000000'` | Shown before the page draws. |
 | `hid` | `{ vendorId, productIds }[]` | `[]` | HID devices granted with no chooser. `DUALSENSE` is exported. Nothing is granted when empty. |
-| `logs` | `{ [method]: { file, maxBytes? } }` | `{}` | Logs the page sends whole. Each becomes a method on the bridge, `<method>(text)`, and the text lands in `<userData>/<file>`. `maxBytes` defaults to 8 MiB; a longer text is dropped. |
+| `logs` | `{ [method]: { file, maxBytes? } }` | `{}` | Logs the page sends whole. Each becomes a method on the bridge, `<method>(text)`, and the text lands in `<userData>/<file>`. `maxBytes` defaults to 8 MiB of UTF-8; a longer text is dropped. `startShell` throws on a log named like a bridge member or channel (`RESERVED`: `quit`, `saves`, `fullscreen`, `readSave`, `writeSave`, `isFullscreen`, `setFullscreen`), a name that is not an identifier, or a file outside the user-data folder, in `saves/`, or `display.json`. |
 | `switches` | `(string \| [string, string])[]` | `[]` | More Chromium switches. |
+| `external` | string[] | `[]` | https origins a link may open in the player's browser (`'https://store.steampowered.com'`). Everything else outside the game is refused. `startShell` throws on an origin that is not https. |
 
 **Environment**, each with the game's prefix, for checks and Steam launch options:
 
@@ -92,7 +93,7 @@ The bridge, on `window[bridge]`:
 | `saves.write(name, text)` | Writes a save. Refused unless `text` is one whole JSON value. |
 | `fullscreen.get()` | True when the window is fullscreen. |
 | `fullscreen.set(on)` | Sets it. |
-| `fullscreen.onChange(fn)` | `fn(on)` whenever it changes, by F11, Alt+Enter or `set`. |
+| `fullscreen.onChange(fn)` | `fn(on)` whenever it changes, by F11, Alt+Enter or `set`. Returns a function that stops it. |
 | `<method>(text)` | One per entry in `logs`. |
 
 It is sandboxed and requires only `electron`. It reads its settings from one argument the shell
@@ -102,8 +103,10 @@ passes, `--umm-shell=<JSON>`, and throws without it.
 
 `readSave(dir, name)` and `writeSave(dir, name, text)`. One JSON file per save in
 `<userData>/saves`, so Steam Cloud can sync the folder. A name is lower-case letters only
-(`meta`, `settings`), so it cannot leave the folder. A write goes to a temp file, the old save
-becomes `.bak`, and the temp file takes its place. A save is at most `MAX_BYTES`, 4 MiB.
+(`meta`, `settings`), so it cannot leave the folder, and not a name Windows keeps for a device
+(`con`, `nul`, `aux`, `prn`; `com1` and `lpt1` already have digits). A write goes to a temp file,
+the old save becomes `.bak`, and the temp file takes its place. A save is at most `MAX_BYTES`,
+4 MiB of UTF-8.
 
 ## `desktopBuilder(options)`
 
@@ -168,7 +171,8 @@ From `@ummgames/dev/desktop`, for a game's own steps (its Quit item, its setting
 |---|---|
 | `runShellChecks(options)` | The check above. Options are the config's, plus `gpu`, `checks` (add to a list) and `log`. Returns the checks list. |
 | `createChecks(log?)` | A list that prints `ok  <what>` or `FAIL <what>`: `check(ok, what)`, `failures`, `done()` (the exit code). |
-| `launchDesktop({ exe, envPrefix, userData, query?, windowed?, gpu?, env? })` | Launches the exe with Playwright: `{ app, page, errors }`. |
+| `launchDesktop({ exe, envPrefix, userData, query?, windowed?, gpu?, env? })` | Launches the exe with Playwright: `{ app, page, errors }`. Throws, with the app closed, when the exe did not take `userData` (`assertOwnUserData`). |
+| `assertOwnUserData(app, userData, envPrefix)` | Closes the app and throws unless it runs on `userData`. A wrong `envPrefix` would leave the exe on the player's real folder. |
 | `pressKey(app, keyCode, modifiers?)` | A key through Electron's input. Playwright's own keys skip the shell's `before-input-event`, so F11 and Alt+Enter need this. |
 | `isFullscreen(app)` | True when the window is fullscreen. |
 
@@ -191,12 +195,26 @@ after it should empty it again.
 - **The scheme.** `dist/` is served over `app://bundle/`, not `file://`, so Vite's absolute asset
   paths resolve and the page is a secure context (IndexedDB, WebHID). Every request is resolved
   and pinned inside `dist/`; anything else gets a 403.
+- **The window never leaves the game.** A navigation or redirect away from `app://bundle/` is
+  stopped, since the page it reached would have the whole bridge: saves, quit, the logs.
+  `window.open` makes no window. A link to an origin in `external` opens in the player's browser
+  instead. Permission checks and requests are granted to `app://bundle` only; HID only for the
+  devices in `hid`.
 - **The window** is read from `display.json` before the page exists, so a player who chose a
   window never sees a flash of fullscreen. Any change is written back and sent to the page.
-- **Linux switches.** `no-sandbox` and `no-zygote` are always on: Steam installs depot files
-  without the setuid bit, and the Steam Linux Runtime rejects the zygote's namespaces. The page
-  is local and trusted. Sound may start with no gesture, since a pad press is not a gesture to
-  Chromium.
+- **The sandbox switches.** `no-sandbox` and `no-zygote` are on on every platform, Windows too.
+  On Linux, Steam installs depot files without the setuid bit and the Steam Linux Runtime
+  rejects the zygote's namespaces. The packaged game is a Windows exe, which the Deck runs under
+  Proton (Wine), where Chromium's Windows sandbox is the likely trouble. Nobody has tested the
+  exe on a Deck without them; a test there would settle whether they are needed. The page is
+  local, and its navigation is pinned. Sound may start with no gesture, since a pad press is not
+  a gesture to Chromium.
+- **Logs** are written to a temp file of their own and renamed. When writes overlap, an older
+  one that finishes last is dropped, so the newest stays.
+- **The check's folder.** Straight after each launch the check asks the exe for its user-data
+  folder and stops, with the app closed, unless it is the check's own. The exe has started by
+  then, so a game that writes at boot may already have; the stop keeps every step off the
+  player's folder.
 - **The preload's settings** travel as one `additionalArguments` entry, because a sandboxed
   preload can require only `electron`.
 - **The kit typechecks the shell** against `electron`, a devDependency here for its types only
@@ -213,6 +231,9 @@ after it should empty it again.
 | `the desktop check drives Electron with Playwright` | Add `playwright` to the game's devDependencies. |
 | The check's frame rate is about 10 fps | It renders on the CPU. Run it with `--gpu` inside `umm-dev gpu run`. |
 | `<exe> is missing: package the game first` | Run the game's package script (`electron-builder --win dir`) first. |
+| `the exe ran on <folder>, not the check's ...: its envPrefix is not ...` | `desktop.envPrefix` in umm-dev.config.mjs is not the `envPrefix` in `main.cjs`. Make them the same. |
+| `startShell: a log cannot be named ...` or `log ...'s file must be ...` | A log shadows the bridge or writes where it must not. Rename it, or put its file in the user-data folder, outside `saves/`. |
+| A link in the game does nothing | Navigation away from the game is refused. Add its https origin to `external` to open it in the player's browser. |
 
 ## For agents
 

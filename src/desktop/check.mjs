@@ -39,7 +39,27 @@ export function createChecks(log = console.log) {
 }
 
 /**
- * Launch the packaged exe on a user-data folder of the check's own.
+ * Close the app and throw unless it runs on the check's own user-data folder. A wrong
+ * `envPrefix` leaves the shell on the player's real folder, where the check would write saves and
+ * display.json; this runs straight after the launch, before any step.
+ * @param {Pick<ElectronApplication, 'evaluate' | 'close'>} app
+ * @param {string} userData
+ * @param {string} envPrefix
+ */
+export async function assertOwnUserData(app, userData, envPrefix) {
+  const actual = await app.evaluate(({ app }) => app.getPath('userData'))
+  const same = (/** @type {string} */ p) =>
+    process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)
+  if (same(actual) === same(userData)) return
+  await app.close().catch(() => {})
+  throw new Error(
+    `the exe ran on ${actual}, not the check's ${userData}: its envPrefix is not ${envPrefix}. Set desktop.envPrefix to main.cjs's envPrefix`,
+  )
+}
+
+/**
+ * Launch the packaged exe on a user-data folder of the check's own. Throws, with the app closed,
+ * when the exe does not take that folder (see `assertOwnUserData`).
  * @param {{
  *   exe: string,
  *   envPrefix: string,
@@ -69,6 +89,7 @@ export async function launchDesktop(o) {
       ...(o.env ?? {}),
     },
   })
+  await assertOwnUserData(app, o.userData, p)
   const page = await app.firstWindow()
   /** @type {string[]} */
   const errors = []

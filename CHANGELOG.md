@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.24.1 (2026-12-08)
+
+Fixes from a review of 0.23.0 and 0.24.0.
+
+- **Fix: the desktop window never leaves the game.** A link or redirect could take the window to
+  any site, which then had the whole bridge (saves, quit, the logs), and `window.open` made a
+  child window. Now a navigation or redirect away from `app://bundle/` is stopped, `window.open`
+  makes no window, and a new `external` option lists the https origins a link may open in the
+  player's browser (default none). Permission checks and requests are granted to `app://bundle`
+  only, with or without `hid`; before, a game with `hid` set granted every other permission to
+  any page. HID is granted as before, and now only to the game's origin.
+- **Fix: `umm-dev desktop check` stops on the player's own folder.** When `desktop.envPrefix`
+  did not match `main.cjs`'s, the exe ran on the real user-data folder and the check wrote saves
+  and `display.json` there before failing. Each launch now asks the exe for its folder first,
+  and closes it with an error naming the mismatch unless it is the check's own
+  (`assertOwnUserData`).
+- **Fix: logs.** `startShell` throws on a log named like a bridge member or channel (`quit`,
+  `saves`, `fullscreen`, `readSave`, `writeSave`, `isFullscreen`, `setFullscreen`), a name that
+  is not an identifier, or a file outside the user-data folder, in `saves/`, or `display.json`.
+  Each write has a temp file of its own, and an older write that finishes after a newer one is
+  dropped; a log in a subfolder now has its folder made. `maxBytes` counts bytes of UTF-8.
+- **Fix: saves.** A Windows device name (`con`, `nul`, `aux`, `prn`) is refused, and
+  `MAX_BYTES` counts bytes of UTF-8, not characters.
+- **Fix: the bridge.** `fullscreen.onChange` returns a function that stops it; before, it
+  returned Electron's `ipcRenderer` to the page. The shell no longer sends to a closed window.
+- **Docs: the sandbox switches.** `no-sandbox` and `no-zygote` are on on every platform, not on
+  Linux only as the comment said. They are kept: the Deck runs the Windows exe under Proton,
+  where they are likely needed, and a test on a Deck would settle it. Behaviour is unchanged.
+- **Fix: `umm-dev perf places`.** A still pair that cannot be compared (a size mismatch) is
+  recorded in the table and `errors` with its reason; before, it threw and lost the whole report
+  (`diffStills`). `--igpu` and `--deck` now print the renderer, and warn when it is the one a
+  plain run draws on: Chrome honours `--force_low_power_gpu` on macOS only, and on Windows,
+  Windows picks Chrome's GPU (`plainRenderer`, `igpuWarning`, and `warnings` in the report).
+- **Changed: `RUNTIME_SCOPES`.** `electron` and Node's own `node:` modules may be named only in
+  `runtime/desktop/`; `three` anywhere (`runtimeImportAllowed`).
+- **Taken on the rec (2026-12-08):** permissions are granted to the game's origin by name, not
+  per permission, so a game's fullscreen, pointer lock and the like keep working; the
+  alternative, a list of allowed permissions, would break a game that uses one not on it. The
+  sandbox switches stay on until a Deck test says otherwise.
+- **To take it:** `pnpm update @ummgames/dev`. A game with 0.24.0 copies runs
+  `umm-dev copy desktop --to electron/` (no `--force` needed while the copies are untouched;
+  `umm-dev drift` says so), then packages and runs its desktop check. A game whose page opens
+  links (a store page, a wishlist button) adds their https origins to `external` in `main.cjs`;
+  until then those links do nothing. A game whose log names a reserved word or writes into
+  `saves/` gets an error at start: rename it. A page that kept `onChange`'s return value now gets
+  an unsubscribe. Nothing else changes.
+
 ## 0.24.0 (2026-12-08)
 
 - **New: `runtime/desktop/`, an Electron shell for Steam.** A game's Vite build in a window of

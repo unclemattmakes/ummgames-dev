@@ -7,7 +7,8 @@
  *   (`saves.cjs`). The read is synchronous, so a page can load its saves at boot, before
  *   anything draws.
  * - `fullscreen.get()`, `fullscreen.set(on)` and `fullscreen.onChange(fn)` read, set and follow
- *   the window, however it changed (F11, Alt+Enter, the game's settings).
+ *   the window, however it changed (F11, Alt+Enter, the game's settings). `onChange` returns a
+ *   function that stops following.
  * - one method per log the shell keeps (`logs` in `shell.cjs`): `<method>(text)` writes it whole
  *   beside the saves.
  *
@@ -35,8 +36,14 @@ const api = {
   fullscreen: {
     get: () => ipcRenderer.sendSync(ch('isFullscreen')) === true,
     set: (/** @type {unknown} */ on) => ipcRenderer.send(ch('setFullscreen'), on === true),
-    onChange: (/** @type {(on: boolean) => void} */ fn) =>
-      ipcRenderer.on(ch('fullscreen'), (_event, on) => fn(on === true)),
+    // Returns an unsubscribe, never Electron's ipcRenderer, which must not reach the page.
+    onChange: (/** @type {(on: boolean) => void} */ fn) => {
+      const listener = (/** @type {unknown} */ _event, /** @type {unknown} */ on) => fn(on === true)
+      ipcRenderer.on(ch('fullscreen'), listener)
+      return () => {
+        ipcRenderer.removeListener(ch('fullscreen'), listener)
+      }
+    },
   },
 }
 for (const method of config.logs)

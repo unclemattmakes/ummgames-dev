@@ -57,7 +57,20 @@ export interface Checks {
 /** Checks printed to `log` (default `console.log`). */
 export declare function createChecks(log?: (line: string) => void): Checks
 
-/** Launch the packaged exe on `userData`, with the shell's env set from `envPrefix`. */
+/**
+ * Close the app and throw unless it runs on `userData`: a wrong `envPrefix` would leave the shell
+ * on the player's real folder. `launchDesktop` calls it straight after the launch.
+ */
+export declare function assertOwnUserData(
+  app: Pick<ElectronApplication, 'evaluate' | 'close'>,
+  userData: string,
+  envPrefix: string,
+): Promise<void>
+
+/**
+ * Launch the packaged exe on `userData`, with the shell's env set from `envPrefix`. Throws, with
+ * the app closed, when the exe does not take that folder.
+ */
 export declare function launchDesktop(options: {
   exe: string
   envPrefix: string

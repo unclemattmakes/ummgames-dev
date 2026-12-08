@@ -119,22 +119,22 @@ export interface PlaceResult {
   ms: number[]
 }
 
+/** One root's still of one place against the first root's. */
+export type StillDiff =
+  | { place: string; root: string; differ: number; share: number; over: number; max: number }
+  | { place: string; root: string; error: string }
+
 export interface PlacesReport {
   /** `results[root][place]`. */
   results: Record<string, Record<string, PlaceResult>>
   /** The markdown written to `table.md`. */
   table: string
-  /** Each other root's first-round stills against the first root's. */
-  diffs: {
-    place: string
-    root: string
-    differ: number
-    share: number
-    over: number
-    max: number
-  }[]
-  /** Page errors and failed requests, each once. */
+  /** Each other root's first-round stills against the first root's; a pair that could not be compared carries its `error`. */
+  diffs: StillDiff[]
+  /** Page errors, failed requests and stills not compared, each once. */
   errors: string[]
+  /** Said once in the log and at the end of `table.md`: a low-power run on the plain run's GPU. */
+  warnings: string[]
   /** The GPU the canvas drew with. */
   gpu: string
   width: number
@@ -155,7 +155,10 @@ export declare const DECK: Readonly<{ width: 1280; height: 800; cpu: 2; igpu: tr
 export declare const FRAME_BUDGET_MS: number
 /** `--enable-gpu`, `--ignore-gpu-blocklist`, and on Windows `--use-angle=d3d11`. */
 export declare const GPU_LAUNCH_ARGS: readonly string[]
-/** `--force_low_power_gpu`, `--use-webgpu-power-preference=force-low-power`. */
+/**
+ * `--force_low_power_gpu`, `--use-webgpu-power-preference=force-low-power`. Chrome honours the
+ * first on macOS only; on Windows, Windows picks Chrome's GPU.
+ */
 export declare const IGPU_LAUNCH_ARGS: readonly string[]
 
 // -- the pieces ---------------------------------------------------------------------------------
@@ -187,6 +190,21 @@ export declare function measurePlace(
 ): Promise<{ png: Buffer; calls: number[]; ms: number[] }>
 /** The renderer the canvas draws with, as WebGL names it; `''` without a WebGL canvas. */
 export declare function gpuRenderer(page: Page, canvas?: string): Promise<string>
+
+/** The renderer a plain GPU Chrome draws with, on a blank canvas. */
+export declare function plainRenderer(options?: {
+  args?: string[]
+  channel?: string
+}): Promise<string>
+
+/** A warning when a low-power run drew on the same GPU as a plain one, else null. */
+export declare function igpuWarning(plain: string, low: string): string | null
+
+/**
+ * Each other root's first-round stills (`<out>/<root>-r0-<place>.png`) against the first root's,
+ * writing the diff pictures. A pair that cannot be compared is recorded with its error.
+ */
+export declare function diffStills(out: string, names: string[], places: string[]): StillDiff[]
 /** `name=dir,name=dir`, each dir from `cwd`. A bare dir is named for its folder. */
 export declare function parseRoots(list: string, cwd: string): PlacesRoot[]
 /** The passes in order: a warm-up (round -1) on the first root, then the rounds, alternating from 2. */

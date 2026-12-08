@@ -13,8 +13,11 @@
  * - Saves are files (`saves.cjs`), one per save, in `<userData>/saves`, for Steam Cloud.
  * - Logs a game sends whole (`logs`) land beside the saves, written to a temp file and renamed.
  * - HID devices named in `hid` are granted with no chooser (a DualSense the game rumbles itself).
- * - Linux-only sandbox switches are off (Steam installs depot files without the setuid bit, and
- *   the Steam Linux Runtime rejects the zygote's namespaces); sound may start with no gesture.
+ * - The window never leaves the game: a navigation or redirect away from `app://bundle/` is
+ *   stopped, `window.open` makes no window, and only `app://bundle` is granted permissions. An
+ *   https origin in `external` opens in the player's browser instead.
+ * - Chromium's sandbox and zygote are off on every platform (see the switches below); sound may
+ *   start with no gesture.
  *
  * Environment, for checks and Steam launch options, each with the game's `envPrefix`:
  * `<P>_USER_DATA` (a folder of the check's own), `<P>_WINDOWED=1`, `<P>_SOFTWARE=1` (WebGL on the
@@ -27,7 +30,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { app, BrowserWindow, ipcMain, protocol, net, session } = require('electron')
+const { app, BrowserWindow, ipcMain, protocol, net, session, shell } = require('electron')
 const { readSave, writeSave } = require('./saves.cjs')
 
 /** A PlayStation DualSense, by USB vendor and product ids (wired and the Edge). */
@@ -49,8 +52,58 @@ const DUALSENSE = Object.freeze({ vendorId: 0x054c, productIds: Object.freeze([0
  *   hid?: readonly HidDevice[],
  *   logs?: Record<string, { file: string, maxBytes?: number }>,
  *   switches?: readonly (string | [string, string])[],
+ *   external?: readonly string[],
  * }} ShellOptions
  */
+
+/** The game's own origin: everything else is outside. */
+const BUNDLE = 'app://bundle'
+
+/** True for a URL or origin on the game's own scheme and host. @param {string} url */
+function inBundle(url) {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'app:' && u.host === 'bundle'
+  } catch {
+    return false
+  }
+}
+
+/** The bridge's own members and the shell's channels: a log may not take one of these names. */
+const RESERVED = Object.freeze([
+  'quit',
+  'saves',
+  'fullscreen',
+  'readSave',
+  'writeSave',
+  'isFullscreen',
+  'setFullscreen',
+])
+
+/**
+ * Throws when a log would shadow the bridge or a channel, or write outside the user-data folder,
+ * into the saves, or over display.json.
+ * @param {Record<string, { file: string, maxBytes?: number }>} logs
+ */
+function checkLogs(logs) {
+  for (const [method, log] of Object.entries(logs)) {
+    if (!/^[A-Za-z_$][\w$]*$/.test(method) || RESERVED.includes(method))
+      throw new Error(`startShell: a log cannot be named ${JSON.stringify(method)}`)
+    const file = typeof log?.file === 'string' ? path.normalize(log.file) : ''
+    const top = file.split(/[\\/]/)[0]?.toLowerCase()
+    if (
+      !file ||
+      file === '.' ||
+      path.isAbsolute(file) ||
+      top === '..' ||
+      top === 'saves' ||
+      file.toLowerCase() === 'display.json'
+    )
+      throw new Error(
+        `startShell: log ${method}'s file must be a path inside the user-data folder, outside saves/ and not display.json: ${JSON.stringify(log?.file)}`,
+      )
+  }
+}
 
 /**
  * Start the shell. Call once, from the game's Electron entry (package.json's `main`).
@@ -63,13 +116,31 @@ function startShell(options) {
   const ch = (/** @type {string} */ name) => `${channel}:${name}`
   const DIST = options.dist ?? path.join(__dirname, '..', 'dist')
   const logs = options.logs ?? {}
+  checkLogs(logs)
+  const external = (options.external ?? []).map((o) => {
+    const u = new URL(o)
+    if (u.protocol !== 'https:') throw new Error(`startShell: external origins are https: ${o}`)
+    return u.origin
+  })
+  /** True for an https URL on an origin the game lets open in the player's browser. @param {string} url */
+  const isExternal = (url) => {
+    try {
+      const u = new URL(url)
+      return u.protocol === 'https:' && external.includes(u.origin)
+    } catch {
+      return false
+    }
+  }
 
   // Checks run on a folder of their own: a run on the real one could open the player's game, and
   // with saves in files it could do worse.
   if (env('USER_DATA')) app.setPath('userData', env('USER_DATA'))
 
-  // Steam installs depot files without the setuid bit, and the Steam Linux Runtime rejects the
-  // zygote's namespaces. Both only matter on Linux; the page is local and trusted either way.
+  // Chromium's sandbox and zygote are off on every platform, Windows too. On Linux, Steam installs
+  // depot files without the setuid bit and the Steam Linux Runtime rejects the zygote's
+  // namespaces. On the Deck the Windows exe runs under Proton (Wine), where Chromium's Windows
+  // sandbox is the likely trouble; a test on a Deck would settle whether these are needed there.
+  // The page is local and its navigation is pinned to app://bundle/ (below).
   app.commandLine.appendSwitch('no-sandbox')
   app.commandLine.appendSwitch('no-zygote')
   // Local, trusted content: music may start at launch, and a pad press can start sound (the
@@ -134,6 +205,20 @@ function startShell(options) {
       },
     })
     win.removeMenu()
+    // The window never leaves the game: a link or redirect elsewhere would hand that site the
+    // whole bridge. An allowed https origin opens in the player's browser instead.
+    win.webContents.on('will-navigate', (event) => {
+      if (inBundle(event.url)) return
+      event.preventDefault()
+      if (isExternal(event.url)) void shell.openExternal(event.url)
+    })
+    win.webContents.on('will-redirect', (event) => {
+      if (!inBundle(event.url)) event.preventDefault()
+    })
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (isExternal(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
     // F11 and Alt+Enter toggle fullscreen. Esc is the game's, so it never leaves it.
     win.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return
@@ -145,7 +230,7 @@ function startShell(options) {
     // However it changed, the choice is kept and the page is told.
     const changed = (/** @type {boolean} */ on) => {
       fs.writeFile(displayFile(), JSON.stringify({ fullscreen: on }), () => {})
-      win.webContents.send(ch('fullscreen'), on)
+      if (!win.isDestroyed()) win.webContents.send(ch('fullscreen'), on)
     }
     win.on('enter-full-screen', () => changed(true))
     win.on('leave-full-screen', () => changed(false))
@@ -166,15 +251,26 @@ function startShell(options) {
   ipcMain.on(ch('writeSave'), (_event, name, text) => writeSave(savesDir(), name, text))
 
   // Logs the game sends whole every so often, beside the saves, so a playtest can be read
-  // afterwards. Written to a temp file and renamed, so a crash never leaves half a log.
+  // afterwards. Written to a temp file of its own and renamed, so a crash never leaves half a
+  // log; when writes overlap, an older one that finishes last is dropped, never renamed over a
+  // newer one.
+  let tmpCount = 0
   for (const [method, log] of Object.entries(logs)) {
     const max = log.maxBytes ?? 8 * 1024 * 1024
+    let sent = 0
+    let landed = 0
     ipcMain.on(ch(method), (_event, text) => {
-      if (typeof text !== 'string' || text.length > max) return
+      if (typeof text !== 'string' || Buffer.byteLength(text) > max) return
       const file = path.join(app.getPath('userData'), log.file)
-      const tmp = `${file}.tmp`
-      fs.writeFile(tmp, text, (err) => {
-        if (!err) fs.rename(tmp, file, () => {})
+      const n = ++sent
+      const tmp = `${file}.${process.pid}-${++tmpCount}.tmp`
+      fs.mkdir(path.dirname(file), { recursive: true }, () => {
+        fs.writeFile(tmp, text, (err) => {
+          if (err) return
+          if (n < landed) return fs.rm(tmp, { force: true }, () => {})
+          landed = n
+          fs.rename(tmp, file, () => {})
+        })
       })
     })
   }
@@ -186,21 +282,32 @@ function startShell(options) {
   const isGranted = (/** @type {{ vendorId: number, productId: number } | undefined} */ d) =>
     !!d && hid.some((h) => d.vendorId === h.vendorId && h.productIds.includes(d.productId))
 
-  function grantHid() {
+  // Permissions go to the game's own origin only. A HID check is the game's HID list.
+  function guardPermissions() {
     const ses = session.defaultSession
-    ses.setDevicePermissionHandler(
-      (details) =>
-        details.deviceType === 'hid' &&
-        isGranted(/** @type {{ vendorId: number, productId: number }} */ (details.device)),
-    )
-    // A HID check carries the device; Electron's types leave it out.
-    ses.setPermissionCheckHandler((_wc, permission, _origin, details) => {
+    ses.setPermissionCheckHandler((_wc, permission, origin, details) => {
+      if (!inBundle(origin)) return false
       if (permission !== 'hid') return true
+      if (!hid.length) return false
+      // A HID check carries the device; Electron's types leave it out.
       const d = /** @type {{ device?: { vendorId: number, productId: number } } | undefined} */ (
         details
       )
       return !d?.device || isGranted(d.device)
     })
+    ses.setPermissionRequestHandler((_wc, permission, callback, details) =>
+      callback(inBundle(details.requestingUrl) && (permission !== 'hid' || hid.length > 0)),
+    )
+  }
+
+  function grantHid() {
+    const ses = session.defaultSession
+    ses.setDevicePermissionHandler(
+      (details) =>
+        inBundle(details.origin) &&
+        details.deviceType === 'hid' &&
+        isGranted(/** @type {{ vendorId: number, productId: number }} */ (details.device)),
+    )
     // A requestDevice() picks the first granted device instead of showing a chooser.
     ses.on('select-hid-device', (event, details, callback) => {
       event.preventDefault()
@@ -220,6 +327,7 @@ function startShell(options) {
       }
       return net.fetch(pathToFileURL(resolved).toString())
     })
+    guardPermissions()
     if (hid.length) grantHid()
     createWindow()
   })
@@ -227,4 +335,4 @@ function startShell(options) {
   app.on('window-all-closed', () => app.quit())
 }
 
-module.exports = { startShell, DUALSENSE }
+module.exports = { startShell, DUALSENSE, RESERVED }

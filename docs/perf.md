@@ -224,8 +224,8 @@ pnpm exec umm-dev gpu run --name my-game-perf -- umm-dev perf places tools/place
 | `--roots` | `name=dir,...` | `here=.` | The checkouts, from the game root. The first is the base the others' stills are diffed against. A bare dir is named for its folder. |
 | `--rounds` | whole number from 1 | 1 | Rounds. From 2 the roots alternate (a, b, b, a), so a drift in the machine falls on both. |
 | `--size` | `WxH` | `1920x1080`; `1280x800` with `--deck` | The viewport, at a device pixel ratio of 1. |
-| `--deck` | | off | A Deck-class machine (`DECK`): 1280x800, the low-power GPU, the CPU throttled 2x. Each can still be set on its own. |
-| `--igpu` | | off; on with `--deck` | Chrome on the low-power GPU of a dual-GPU machine. |
+| `--deck` | | off | A Deck-class machine (`DECK`): 1280x800, the low-power GPU asked for, the CPU throttled 2x. Each can still be set on its own. |
+| `--igpu` | | off; on with `--deck` | Asks Chrome for the low-power GPU of a dual-GPU machine. Chrome honours its switch on macOS only; on Windows, Windows picks Chrome's GPU (Settings, System, Display, Graphics). The run prints the renderer, and warns when it is the one a plain run draws on. |
 | `--cpu` | number from 1 | 1; 2 with `--deck` | Chrome's CPU throttle, on only while frames are timed. |
 | `--only` | `place,...` | every place | Only these places. A trip whose places are all left out is not loaded. |
 | `--out` | dir | `captures/perf` | Where the files go. |
@@ -298,9 +298,11 @@ server and Chrome). Needs `playwright` and `vite` in the game.
 
 | Export | What it does |
 |---|---|
-| `runPlaces(spec, options)` | What the command runs. `options`: `roots` (`{ name, dir }[]`), `out`, and as the flags: `rounds`, `width`, `height`, `deck`, `igpu`, `cpu`, `only`, `port`; also `launchArgs`, `channel`, `warm` (true), `cwd`, `log`. Returns `{ results, table, diffs, errors, gpu, width, height, cpu }`. |
+| `runPlaces(spec, options)` | What the command runs. `options`: `roots` (`{ name, dir }[]`), `out`, and as the flags: `rounds`, `width`, `height`, `deck`, `igpu`, `cpu`, `only`, `port`; also `launchArgs`, `channel`, `warm` (true), `cwd`, `log`. Returns `{ results, table, diffs, errors, warnings, gpu, width, height, cpu }`. A still pair that cannot be compared (a size mismatch) is a diff with an `error`, also in `errors`; the rest still run. |
 | `serveRoot(dir, { port?, configFile?, allow? })` | A checkout on its own Vite dev server, at `127.0.0.1`. Returns `{ url, close }`. |
 | `launchGpuChrome({ igpu?, args?, channel?, headless? })` | Chrome on the GPU, headless by default: the machine's Chrome, then Edge, then Playwright's Chromium. |
+| `plainRenderer({ args?, channel? })`, `igpuWarning(plain, low)` | The renderer a plain GPU Chrome draws with; a warning when a low-power run drew on the same one, else null. |
+| `diffStills(out, names, places)` | Each other root's first-round stills against the first root's, writing the diff pictures; a pair that cannot be compared carries its `error`. |
 | `stubFrames`, `countDraws` | Init scripts for `page.addInitScript`: the page's own animation frames never run; `window.__draws` counts every WebGL draw call. |
 | `installFrame(page, frame)`, `measurePlace(page, measure?)` | Put `frame` on the page, then measure where it stands: `{ png, calls, ms }`. |
 | `gpuRenderer(page, canvas?)` | The GPU the canvas draws with, as WebGL names it. |

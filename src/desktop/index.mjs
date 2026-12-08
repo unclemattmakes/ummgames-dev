@@ -5,4 +5,11 @@
  * electron-builder config, and the check that drives the packaged exe. See docs/desktop.md.
  */
 export { desktopBuilder, SHELL_FILES } from './builder.mjs'
-export { createChecks, isFullscreen, launchDesktop, pressKey, runShellChecks } from './check.mjs'
+export {
+  assertOwnUserData,
+  createChecks,
+  isFullscreen,
+  launchDesktop,
+  pressKey,
+  runShellChecks,
+} from './check.mjs'

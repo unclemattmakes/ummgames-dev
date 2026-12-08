@@ -14,6 +14,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { decodePng, diffPixels, diffPngs } from '../../src/perf/pixels.mjs'
 import {
   DECK,
+  diffStills,
+  igpuWarning,
   median,
   pageSource,
   parseRoots,
@@ -199,6 +201,33 @@ describe('the pixel diff', () => {
     const d = diffPngs(encodePng({ ...a, channels: 4 }), encodePng({ ...b, channels: 4 }))
     expect(d.differ).toBeGreaterThan(0)
     expect(decodePng(d.png).width).toBe(7)
+  })
+})
+
+describe('stills and the GPU, in the report', () => {
+  it('records a pair it cannot compare and still compares the rest', () => {
+    const out = path.join(tmp, 'stills')
+    fs.mkdirSync(out, { recursive: true })
+    const png = (/** @type {number} */ w, /** @type {number} */ h, /** @type {number} */ v) =>
+      encodePng({ ...image(w, h, () => [v, v, v, 255]), channels: 4 })
+    fs.writeFileSync(path.join(out, 'a-r0-hall.png'), png(4, 3, 10))
+    fs.writeFileSync(path.join(out, 'b-r0-hall.png'), png(5, 3, 10))
+    fs.writeFileSync(path.join(out, 'a-r0-cellar.png'), png(4, 3, 10))
+    fs.writeFileSync(path.join(out, 'b-r0-cellar.png'), png(4, 3, 200))
+    const diffs = diffStills(out, ['a', 'b'], ['hall', 'cellar'])
+    expect(diffs[0]).toMatchObject({
+      place: 'hall',
+      root: 'b',
+      error: expect.stringMatching(/4x3 against 5x3/),
+    })
+    expect(diffs[1]).toMatchObject({ place: 'cellar', root: 'b', differ: 12, over: 12, max: 190 })
+    expect(fs.existsSync(path.join(out, 'diff-a-b-cellar.png'))).toBe(true)
+  })
+
+  it('warns when the low-power GPU was asked for and the plain one drew', () => {
+    expect(igpuWarning('ANGLE (NVIDIA RTX)', 'ANGLE (NVIDIA RTX)')).toMatch(/macOS only/)
+    expect(igpuWarning('ANGLE (NVIDIA RTX)', 'ANGLE (AMD Radeon 760M)')).toBeNull()
+    expect(igpuWarning('', 'ANGLE (AMD Radeon 760M)')).toBeNull()
   })
 })
 

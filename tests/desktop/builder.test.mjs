@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { desktopBuilder, SHELL_FILES } from '../../src/desktop/builder.mjs'
-import { createChecks } from '../../src/desktop/check.mjs'
+import { assertOwnUserData, createChecks } from '../../src/desktop/check.mjs'
 import { listRuntime } from '../../src/runtime/source.mjs'
 
 const BIN = fileURLToPath(new URL('../../bin/umm-dev.mjs', import.meta.url))
@@ -82,6 +82,35 @@ describe('the checks list', () => {
     expect(c.done()).toBe(1)
     expect(lines).toEqual(['ok   one', 'FAIL two', '1 failed'])
     expect(createChecks(() => {}).done()).toBe(0)
+  })
+})
+
+describe('the check runs on its own folder', () => {
+  /** @param {string} userData */
+  const fakeApp = (userData) => {
+    const app = {
+      closed: 0,
+      evaluate: async (/** @type {Function} */ fn) =>
+        fn({ app: { getPath: (/** @type {string} */ k) => (k === 'userData' ? userData : '') } }),
+      close: async () => {
+        app.closed++
+      },
+    }
+    return app
+  }
+
+  it('closes the app and stops when the exe took another folder', async () => {
+    const app = fakeApp(path.join(tmp, 'Roaming', 'my-game'))
+    await expect(
+      assertOwnUserData(/** @type {any} */ (app), path.join(tmp, 'check', 'user-data'), 'MYG'),
+    ).rejects.toThrow(/envPrefix is not MYG/)
+    expect(app.closed).toBe(1)
+  })
+
+  it('goes on when the exe took the folder the check gave it', async () => {
+    const app = fakeApp(path.join(tmp, 'check', 'user-data'))
+    await assertOwnUserData(/** @type {any} */ (app), path.join(tmp, 'check', 'user-data'), 'MYG')
+    expect(app.closed).toBe(0)
   })
 })
 
