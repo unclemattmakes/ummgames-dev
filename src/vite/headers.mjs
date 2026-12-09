@@ -36,6 +36,11 @@
  * Cloudflare reads at most 100 rules. The `/*` rule and the game's own come first; the hashed
  * files fill the rest, entry chunks first, then scripts and styles, then the rest by size. The
  * files left over keep the default cache, which revalidates with an ETag.
+ *
+ * There is one `/*` rule. A game's own `rules['/*']` joins it, because Cloudflare keeps only one
+ * rule for a pattern, so a second `/*` would drop the security headers. Where the game's rule
+ * names a header the kit sends, the game's value wins, as it always has. A game's own pattern rule under `assets/` (or `/*`) with a cache longer than a day is
+ * refused, for the 404 above.
  */
 export const HEADERS_FILE = '_headers'
 /** The most rules Cloudflare reads from `_headers`, on Workers static assets as on Pages. */
@@ -46,6 +51,8 @@ export const REFERRER_POLICY = 'strict-origin-when-cross-origin'
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
 /** Where Cloudflare's Web Analytics beacon loads from. Cloudflare adds its tag to proxied pages. */
 export const WEB_ANALYTICS = 'https://static.cloudflareinsights.com'
+/** The longest cache, in seconds, a game's own pattern rule over the assets may ask for. */
+const MAX_PATTERN_CACHE = 86400
 
 /**
  * Header name to value for every path of the build.
@@ -70,7 +77,8 @@ export function securityHeaders() {
  *   each given its own year-long immutable rule. Each must carry a content hash.
  * @property {string} [assetsDir] Default `assets`, Vite's `build.assetsDir`.
  * @property {Readonly<Record<string, Readonly<Record<string, string>>>>} [rules]
- *   More rules, path pattern to headers, after the built-in ones.
+ *   More rules, path pattern to headers, after the built-in ones. A `/*` entry joins the one `/*`
+ *   rule, and its value wins where it names a header the kit sends.
  * @property {readonly string[]} [framedBy] Exact `https://` origins that may frame the site, beside
  *   its own.
  * @property {boolean | ScriptOptions} [scripts] Send the script rule. Default false.
@@ -161,6 +169,36 @@ function siteHeaders(framedBy, scripts) {
 }
 
 /**
+ * Throw on a game's pattern rule over the assets (`/*`, `/assets/*`, `/assets/:name`) that caches
+ * for longer than a day. Cloudflare puts `_headers` rules on a 404 too, so such a rule caches a
+ * missing file's 404: the 2026-12-05 blank page.
+ * @param {string} pattern
+ * @param {Readonly<Record<string, string>>} h
+ * @param {string} assetsDir
+ */
+function refuseLongPatternCache(pattern, h, assetsDir) {
+  const wild = /\*|\/:/.test(pattern)
+  if (!wild || !(pattern === '/*' || pattern.startsWith(`/${assetsDir}/`))) return
+  for (const [name, value] of Object.entries(h)) {
+    if (name.toLowerCase() !== 'cache-control') continue
+    const ages = [...value.matchAll(/(?:s-maxage|max-age)=(\d+)/gi)].map((m) => Number(m[1]))
+    if (/immutable/i.test(value) || ages.some((age) => age > MAX_PATTERN_CACHE)) {
+      throw new Error(
+        `headers: rule ${pattern} caches for longer than a day (${value}); Cloudflare puts it on a 404 too, so a missing file's 404 would be cached. Drop the rule and pass immutableAssets: true, which names each hashed file`,
+      )
+    }
+  }
+}
+
+/**
+ * How many rules a game's `rules` add: a `/*` entry joins the kit's own.
+ * @param {Readonly<Record<string, unknown>>} rules
+ */
+function extraRuleCount(rules) {
+  return Object.keys(rules).filter((pattern) => pattern !== '/*').length
+}
+
+/**
  * The text of `_headers`.
  * @param {HeadersOptions} [options]
  * @returns {string}
@@ -173,12 +211,20 @@ export function headersFile(options = {}) {
     }
   }
   const {
+    immutableAssets = false,
     immutableFiles = [],
     assetsDir = 'assets',
     rules = {},
     framedBy = [],
     scripts = false,
   } = options
+  if (immutableAssets) {
+    // Since 0.22.0 only the plugin reads it. A throw would fail a game that calls headersFile
+    // itself, so say so loudly instead.
+    console.warn(
+      'headers: headersFile ignores immutableAssets since 0.22.0, so this _headers caches nothing for a year. Use the headers() plugin, or pass immutableFiles.',
+    )
+  }
   const hashed = hashedAsset(assetsDir)
   for (const name of immutableFiles) {
     if (!hashed.test(name)) {
@@ -187,7 +233,8 @@ export function headersFile(options = {}) {
       )
     }
   }
-  const count = 1 + immutableFiles.length + Object.keys(rules).length
+  for (const [pattern, h] of Object.entries(rules)) refuseLongPatternCache(pattern, h, assetsDir)
+  const count = 1 + immutableFiles.length + extraRuleCount(rules)
   if (count > MAX_HEADER_RULES) {
     throw new Error(
       `headers: ${count} rules, but Cloudflare reads only ${MAX_HEADER_RULES}; give fewer immutableFiles or rules`,
@@ -198,11 +245,15 @@ export function headersFile(options = {}) {
     const lines = Object.entries(h).map(([k, v]) => `  ${clean(k)}: ${clean(v)}\n`)
     return `${pattern}\n${lines.join('')}`
   }
-  const sections = [block('/*', siteHeaders(framedBy, scripts))]
+  // A game's `/*` joins the one `/*` rule and wins where it names the same header, as
+  // runtime/worker/security-headers.ts does for what the Worker answers.
+  const sections = [block('/*', { ...siteHeaders(framedBy, scripts), ...(rules['/*'] ?? {}) })]
   for (const name of immutableFiles) {
     sections.push(block(`/${name}`, { 'Cache-Control': IMMUTABLE_CACHE }))
   }
-  for (const [pattern, h] of Object.entries(rules)) sections.push(block(pattern, { ...h }))
+  for (const [pattern, h] of Object.entries(rules)) {
+    if (pattern !== '/*') sections.push(block(pattern, { ...h }))
+  }
   return sections.join('')
 }
 
@@ -251,6 +302,8 @@ export function hashedAsset(assetsDir = 'assets') {
 
 /**
  * Names in a bundle that sit under `assetsDir` without a content hash.
+ * @deprecated Nothing in the kit calls it since 0.22.0, which dropped the build check it served:
+ *   the kit no longer guards `assets/` with it. To be removed at the next breaking release.
  * @param {readonly string[]} fileNames
  * @param {string} [assetsDir]
  * @returns {string[]}
@@ -268,8 +321,10 @@ export function unhashedUnderAssets(fileNames, assetsDir = 'assets') {
  */
 export function headers(options = {}) {
   let assetsDir = 'assets'
+  // The plugin's own switch, which headersFile reads as immutableFiles.
+  const { immutableAssets, ...fileOptions } = options
   // Fail at config time, not after a whole build.
-  headersFile(options)
+  headersFile(fileOptions)
   return {
     name: 'umm:headers',
     apply: 'build',
@@ -281,8 +336,8 @@ export function headers(options = {}) {
     generateBundle(_options, bundle) {
       /** @type {string[]} */
       let immutableFiles = []
-      if (options.immutableAssets) {
-        const room = MAX_HEADER_RULES - 1 - Object.keys(options.rules ?? {}).length
+      if (immutableAssets) {
+        const room = MAX_HEADER_RULES - 1 - extraRuleCount(options.rules ?? {})
         const { files, left } = pickImmutable(bundle, assetsDir, room)
         immutableFiles = files
         if (left.length > 0) {
@@ -294,7 +349,7 @@ export function headers(options = {}) {
       this.emitFile({
         type: 'asset',
         fileName: HEADERS_FILE,
-        source: headersFile({ ...options, assetsDir, immutableFiles }),
+        source: headersFile({ ...fileOptions, assetsDir, immutableFiles }),
       })
     },
   }

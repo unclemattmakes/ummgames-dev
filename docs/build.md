@@ -97,7 +97,7 @@ its own; Workers static assets, where the game sites are, sends neither, so the 
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `immutableAssets` | `boolean` | `false` | Gives each hashed file the build writes under `build.assetsDir` its own year-long immutable cache rule, by name. Never a `/assets/*` pattern (below). |
-| `rules` | `Record<string, Record<string, string>>` | `{}` | More path rules, written after the built-in ones. |
+| `rules` | `Record<string, Record<string, string>>` | `{}` | More path rules, written after the built-in ones. A `/*` entry joins the one `/*` rule (below). |
 | `framedBy` | `string[]` | `[]` | Exact `https://` origins that may frame the site beside its own. |
 | `scripts` | `boolean` or `ScriptOptions` | `false` | Send the script rule (below). `true` takes its defaults. |
 
@@ -194,7 +194,16 @@ revalidates with an ETag (a 304, no body), and the build warns with their names.
 `assets/` with no hash, such as one copied from `public/assets/`, keeps the default cache too.
 
 **What a game must not do instead:** add `/assets/*` with a long `Cache-Control` to `rules`.
-That brings the 404 back.
+That brings the 404 back, so since 0.25.0 the config fails: a pattern rule over the assets
+(`/*`, `/assets/*`, `/assets/:name`) whose `Cache-Control` says `immutable` or a `max-age` or
+`s-maxage` over a day (86400) throws when the config loads. A day or less, a rule naming one file,
+and patterns over other folders are the game's own call.
+
+**One `/*` rule.** Cloudflare keeps one rule per pattern, so a second `/*` block would drop the
+security headers. A game's `rules['/*']`, such as `{ 'X-Robots-Tag': 'noindex' }` on an unlisted
+site, joins the kit's `/*` rule and takes none of the 100. Where it names a header the kit sends,
+the game's value wins, as it did before 0.25.0; `framedBy` and `scripts` are the safer ways to
+change the framing and script policy.
 
 **Left out on purpose:**
 - **COOP and COEP.** They break cross-origin assets unless every host opts in.
@@ -530,7 +539,7 @@ Each plugin's logic is exported for tests and scripts.
 | `headersFile(options?)` | The text of `_headers`. Takes `assetsDir`, and `immutableFiles`: the output paths to give a cache rule each. |
 | `pickImmutable(bundle, assetsDir, room)` | The bundle's hashed files, best first: `{ files, left }`, `room` of them in `files`. |
 | `hashedAsset(assetsDir?)` | The `RegExp` a hashed file name under `assetsDir` matches. |
-| `unhashedUnderAssets(fileNames, assetsDir?)` | The names under `assetsDir` with no content hash. |
+| `unhashedUnderAssets(fileNames, assetsDir?)` | The names under `assetsDir` with no content hash. Deprecated: nothing in the kit uses it since 0.22.0; to be removed at the next breaking release. |
 | `scriptPolicy(options?)` | The script rule's directives, as `scripts` writes them after `frame-ancestors`. |
 | `HEADERS_FILE`, `HSTS`, `IMMUTABLE_CACHE`, `PERMISSIONS_POLICY`, `REFERRER_POLICY`, `WEB_ANALYTICS` | `'_headers'` and the header values above. |
 | `MAX_HEADER_RULES` | `100`, the most rules Cloudflare reads from `_headers`. |
@@ -589,6 +598,8 @@ expect(headersFor('dist', '/assets/nope.js')['cache-control']).toBeUndefined()
 | `_headers holds 100 rules, so <n> hashed files keep the default revalidating cache: ...` | The build wrote more hashed files than the rules left after `/*` and `rules`. | Nothing breaks: those files revalidate on each load. Fewer `rules`, or fewer, larger files, give them the long cache. |
 | `headers: "<name>" is not a hashed file under assets/, so it cannot be cached immutable` | `headersFile({ immutableFiles })` got a name with no content hash, a pattern, or a leading `/`. | Pass output paths such as `assets/index-CGx80H_5.js`. |
 | `headers: <n> rules, but Cloudflare reads only 100` | `rules` and `immutableFiles` together pass 100. | Give fewer. The plugin trims `immutableFiles` itself; this comes from `rules` alone, or from `headersFile`. |
+| `headers: rule /assets/* caches for longer than a day (...)` | A pattern rule over the assets with `immutable` or a long `max-age`, which Cloudflare would put on a 404 too. | Drop the rule and pass `immutableAssets: true`, which names each hashed file. |
+| `headers: headersFile ignores immutableAssets since 0.22.0` (a warning) | A game calls `headersFile({ immutableAssets })` itself, so its `_headers` has no cache rules. | Use the `headers()` plugin, or pass `immutableFiles`. |
 | `headers: target was removed in 0.2.0; _headers is for the site build only` (or `frameAncestors`) | A config from before 0.2.0, for a build another origin frames. | Drop `headers()` from that build and write its `_headers` yourself. Keep `headers()` in the site build. |
 | `headers: scripts.hosts takes exact https:// origins, not "<host>"` | A host with a path, a wildcard, `http://`, or a keyword such as `'unsafe-inline'`. | Name the exact origin. Inline script has no option: move it into a module. |
 | `headers: scripts takes hosts, wasm, webAnalytics, reportOnly, not <name>` | An unknown option, often a typo. | Use one of the four. |

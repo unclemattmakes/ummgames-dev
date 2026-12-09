@@ -1,5 +1,5 @@
 // @ts-check
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { headersFor } from '../../src/testing/index.mjs'
 import {
   hashedAsset,
@@ -82,6 +82,68 @@ describe('headersFile', () => {
     ).toContain('/static/a-12345678.js\n')
   })
 
+  it("folds a game's own /* rule into the one /* rule, beside the security headers", () => {
+    // Cloudflare keeps one rule per pattern, so a second `/*` would drop the security headers.
+    const text = headersFile({
+      framedBy: ['https://tv.example.com'],
+      rules: { '/*': { 'X-Robots-Tag': 'noindex' }, '/levels/*': { 'Cache-Control': 'no-cache' } },
+    })
+    expect(text.match(/^\/\*$/gm)).toHaveLength(1)
+    expect(header(text, 'X-Robots-Tag')).toBe('noindex')
+    expect(header(text, 'X-Content-Type-Options')).toBe('nosniff')
+    expect(header(text, 'Content-Security-Policy')).toBe(
+      "frame-ancestors 'self' https://tv.example.com",
+    )
+    expect(text).toContain('/levels/*\n  Cache-Control: no-cache\n')
+    // Where it names a kit header, the game's value wins, in the kit header's place.
+    const own = headersFile({ rules: { '/*': { 'X-Frame-Options': 'DENY' } } })
+    expect(own.match(/X-Frame-Options/g)).toHaveLength(1)
+    expect(header(own, 'X-Frame-Options')).toBe('DENY')
+  })
+
+  it('refuses a long cache on a pattern over the assets, which would cache a 404', () => {
+    for (const [pattern, cache] of [
+      ['/assets/*', IMMUTABLE_CACHE],
+      ['/assets/*', 'public, max-age=604800'],
+      ['/assets/:name', 'public, s-maxage=31536000'],
+      ['/*', 'public, max-age=60, immutable'],
+    ]) {
+      expect(
+        () => headersFile({ rules: { [pattern]: { 'cache-control': cache } } }),
+        `${pattern} ${cache}`,
+      ).toThrow(/caches for longer than a day/)
+    }
+    // A day or less, another folder, or a rule naming one file is the game's own call.
+    expect(() =>
+      headersFile({
+        rules: {
+          '/assets/*': { 'Cache-Control': 'public, max-age=86400' },
+          '/levels/*': { 'Cache-Control': IMMUTABLE_CACHE },
+          '/assets/a-12345678.js': { 'Cache-Control': IMMUTABLE_CACHE },
+        },
+      }),
+    ).not.toThrow()
+    expect(() =>
+      headersFile({
+        assetsDir: 'static',
+        rules: { '/static/*': { 'Cache-Control': IMMUTABLE_CACHE } },
+      }),
+    ).toThrow(/longer than a day/)
+  })
+
+  it('warns when headersFile is given immutableAssets, which only the plugin reads', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(headersFile({ immutableAssets: true })).not.toContain('Cache-Control')
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/ignores immutableAssets/))
+      warn.mockClear()
+      headersFile({ immutableAssets: false })
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it("holds to Cloudflare's 100 rules", () => {
     const files = (/** @type {number} */ n) =>
       Array.from({ length: n }, (_, i) => `assets/f${i}-${String(i).padStart(8, '0')}.js`)
@@ -91,6 +153,10 @@ describe('headersFile', () => {
     expect(() =>
       headersFile({ immutableFiles: files(98), rules: { '/a': { A: 'b' }, '/c': { C: 'd' } } }),
     ).toThrow(/101 rules/)
+    // A game's `/*` joins the kit's, so it takes no rule of its own.
+    expect(() =>
+      headersFile({ immutableFiles: files(99), rules: { '/*': { 'X-Robots-Tag': 'noindex' } } }),
+    ).not.toThrow()
   })
 
   it('picks entry chunks first, then scripts and styles, then the rest by size', () => {
@@ -200,6 +266,27 @@ describe('the headers plugin', () => {
     })
     expect(files).toContain('assets/hero.txt')
     expect(headersFor(out, '/assets/hero.txt')['cache-control']).toBeUndefined()
+  })
+
+  it("folds a game's /* rule in, so every path keeps the security headers", async () => {
+    const { out, read } = await buildFixture({
+      publicDir: false,
+      plugins: [headers({ immutableAssets: true, rules: { '/*': { 'X-Robots-Tag': 'noindex' } } })],
+    })
+    expect(read('_headers').match(/^\/\*$/gm)).toHaveLength(1)
+    for (const path of ['/', '/assets/index-Zz9Zz9Zz.js']) {
+      expect(headersFor(out, path)['x-robots-tag'], path).toBe('noindex')
+      expect(headersFor(out, path)['x-content-type-options'], path).toBe('nosniff')
+    }
+  })
+
+  it('refuses an /assets/* cache rule when the config is made', () => {
+    expect(() =>
+      headers({
+        immutableAssets: true,
+        rules: { '/assets/*': { 'Cache-Control': IMMUTABLE_CACHE } },
+      }),
+    ).toThrow(/caches for longer than a day/)
   })
 
   it('rejects the removed portal options when the config is made, not after a build', () => {

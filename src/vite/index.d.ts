@@ -192,7 +192,12 @@ export interface HeadersOptions {
   immutableFiles?: readonly string[]
   /** Default `assets`. The plugin takes Vite's `build.assetsDir`. */
   assetsDir?: string
-  /** More rules after the built-in ones: path pattern to headers. Default none. */
+  /**
+   * More rules after the built-in ones: path pattern to headers. A `/*` entry joins the one `/*`
+   * rule (Cloudflare keeps one rule per pattern); its value wins where it names a kit header. A
+   * pattern over the assets (`/*`, `/assets/*`) caching longer than a day is refused: it would
+   * cache a 404 too. Default none.
+   */
   rules?: Readonly<Record<string, Readonly<Record<string, string>>>>
   /**
    * Exact `https://` origins that may frame the site beside its own, such as a station that airs it.
@@ -229,13 +234,19 @@ export interface ScriptOptions {
 export declare function scriptPolicy(options?: ScriptOptions): string
 /**
  * The text of `_headers`: `/*`, one immutable rule per `immutableFiles` entry, then `rules`.
- * Throws on a newline in a rule, an unhashed `immutableFiles` entry, more than 100 rules, and on
- * `target` or `frameAncestors` (removed in 0.2.0).
+ * A `rules['/*']` entry joins the `/*` rule. Throws on a newline in a rule, an unhashed
+ * `immutableFiles` entry, more than 100 rules, a
+ * pattern rule over the assets caching longer than a day, and on `target` or `frameAncestors`
+ * (removed in 0.2.0). Warns on `immutableAssets`, which only the plugin reads.
  */
 export declare function headersFile(options?: HeadersOptions): string
 /** A file name under `assetsDir` ending in an 8-character content hash. */
 export declare function hashedAsset(assetsDir?: string): RegExp
-/** Names under `assetsDir` without a content hash. */
+/**
+ * Names under `assetsDir` without a content hash.
+ * @deprecated Nothing in the kit calls it since 0.22.0, which dropped the build check it served.
+ *   To be removed at the next breaking release.
+ */
 export declare function unhashedUnderAssets(
   fileNames: readonly string[],
   assetsDir?: string,

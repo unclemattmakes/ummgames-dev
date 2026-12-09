@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.25.0 (2026-12-09)
+
+From the 2026-12-06 review, and two `headers()` changes several games asked for.
+
+- **Fix: a game's own `rules['/*']` joins the one `/*` rule.** It was written as a second `/*`
+  block, and Cloudflare keeps one rule per pattern, so a game that added
+  `{ 'X-Robots-Tag': 'noindex' }` this way could lose its security headers. Now its headers
+  join the kit's in one block and take none of the 100 rules. Where the game names a header the
+  kit sends, the game's value still wins, as `runtime/worker/security-headers.ts` has it.
+- **New: a long cache on an `/assets/*` pattern rule fails the config.** A rule in `rules` over
+  the assets (`/*`, `/assets/*`, `/assets/:name`) whose `Cache-Control` says `immutable` or a
+  `max-age` or `s-maxage` over a day throws when the config loads: Cloudflare puts it on a 404
+  too, the 0.22.0 bug. A day or less, one named file, and other folders still pass.
+- **Fix: `headersFile({ immutableAssets: true })` warns.** Since 0.22.0 it wrote no cache rules
+  and said nothing. The plugin no longer passes the key on, so only a game calling
+  `headersFile` itself sees the warning.
+- **Deprecated: `unhashedUnderAssets`.** Nothing in the kit calls it since 0.22.0. It stays
+  until the next breaking release.
+- **Taken on the rec (2026-12-09):** `headersFile` warns on `immutableAssets` instead of
+  throwing, as the review suggested, because a throw would fail a game's build that calls it
+  today. The refusal is scoped to patterns over `assetsDir` and `/*`, at over a day, so a game's
+  one-day `/assets/*` rule and a station's rule over another folder still build. A game's `/*`
+  header that names a kit header still replaces it, as before and as the Worker's copy does; the
+  alternative, throwing, would break a game that relies on it.
+- **To take it:** `pnpm update @ummgames/dev` and rebuild. A game with an `/assets/*` immutable
+  rule in `rules` now fails its config: drop the rule and pass `immutableAssets: true`. A game
+  that folded its own `/*` headers in by hand can pass them in `rules['/*']` instead.
+
 ## 0.24.2 (2026-12-08)
 
 - **Fix: one game per profile.** Two launches shared one user-data folder and both wrote the
