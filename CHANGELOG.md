@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.24.2 (2026-12-08)
+
+- **Fix: one game per profile.** Two launches shared one user-data folder and both wrote the
+  saves. The shell now takes Electron's single-instance lock (per user-data folder, so a check's
+  own folder never meets the player's game): a second launch quits, and the first window is
+  restored and brought forward. `singleInstance: false` turns it off.
+- **New: `saves.writeNow(name, text)` on the bridge,** a write the page waits for: true once the
+  save is on disk, false when it was refused or failed. `saves.write` was, and stays, a send
+  with no answer, so a refused write went unheard and one sent on `pagehide` might never arrive.
+  `writeSaveNow` joins the names a log may not take.
+- **Fix:** `shell.cjs` no longer declares `BUNDLE`, which nothing read (a lint warning in a game
+  that copies it).
+- **Taken on the rec (2026-12-08):** `writeNow` is a new method, not a change to `write`, so a
+  game's existing writes keep their behaviour; it blocks the page while it writes, so it suits
+  pagehide and checkpoints, not saves every frame. The lock is on by default, since a second
+  game on one profile can only lose saves.
+- **To take it:** `pnpm update @ummgames/dev`, `umm-dev copy desktop --to electron/` (the
+  0.24.0 or 0.24.1 copies update in place when untouched), package, and run the desktop check.
+  To make the last save on close certain, call `saves.writeNow` from the page's `pagehide`
+  handler. A game that wants two copies open at once passes `singleInstance: false`.
+
 ## 0.24.1 (2026-12-08)
 
 Fixes from a review of 0.23.0 and 0.24.0.

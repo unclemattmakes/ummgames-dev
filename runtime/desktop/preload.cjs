@@ -5,7 +5,9 @@
  * - `quit()` closes the game.
  * - `saves.read(name)` and `saves.write(name, text)` read and write the save files
  *   (`saves.cjs`). The read is synchronous, so a page can load its saves at boot, before
- *   anything draws.
+ *   anything draws. `write` returns nothing and is not waited for. `saves.writeNow(name, text)`
+ *   waits until the save is on disk and returns true, or false when it was refused: use it on
+ *   pagehide, where a plain write may not leave the page in time.
  * - `fullscreen.get()`, `fullscreen.set(on)` and `fullscreen.onChange(fn)` read, set and follow
  *   the window, however it changed (F11, Alt+Enter, the game's settings). `onChange` returns a
  *   function that stops following.
@@ -32,6 +34,8 @@ const api = {
     read: (/** @type {unknown} */ name) => ipcRenderer.sendSync(ch('readSave'), String(name)),
     write: (/** @type {unknown} */ name, /** @type {unknown} */ text) =>
       ipcRenderer.send(ch('writeSave'), String(name), String(text)),
+    writeNow: (/** @type {unknown} */ name, /** @type {unknown} */ text) =>
+      ipcRenderer.sendSync(ch('writeSaveNow'), String(name), String(text)) === true,
   },
   fullscreen: {
     get: () => ipcRenderer.sendSync(ch('isFullscreen')) === true,

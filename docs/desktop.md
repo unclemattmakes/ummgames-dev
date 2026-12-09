@@ -69,8 +69,9 @@ requires `electron` and `./saves.cjs`; the window loads `./preload.cjs`, beside 
 | `minWidth`, `minHeight` | number | `960`, `540` | The smallest window. |
 | `backgroundColor` | string | `'#000000'` | Shown before the page draws. |
 | `hid` | `{ vendorId, productIds }[]` | `[]` | HID devices granted with no chooser. `DUALSENSE` is exported. Nothing is granted when empty. |
-| `logs` | `{ [method]: { file, maxBytes? } }` | `{}` | Logs the page sends whole. Each becomes a method on the bridge, `<method>(text)`, and the text lands in `<userData>/<file>`. `maxBytes` defaults to 8 MiB of UTF-8; a longer text is dropped. `startShell` throws on a log named like a bridge member or channel (`RESERVED`: `quit`, `saves`, `fullscreen`, `readSave`, `writeSave`, `isFullscreen`, `setFullscreen`), a name that is not an identifier, or a file outside the user-data folder, in `saves/`, or `display.json`. |
+| `logs` | `{ [method]: { file, maxBytes? } }` | `{}` | Logs the page sends whole. Each becomes a method on the bridge, `<method>(text)`, and the text lands in `<userData>/<file>`. `maxBytes` defaults to 8 MiB of UTF-8; a longer text is dropped. `startShell` throws on a log named like a bridge member or channel (`RESERVED`: `quit`, `saves`, `fullscreen`, `readSave`, `writeSave`, `writeSaveNow`, `isFullscreen`, `setFullscreen`), a name that is not an identifier, or a file outside the user-data folder, in `saves/`, or `display.json`. |
 | `switches` | `(string \| [string, string])[]` | `[]` | More Chromium switches. |
+| `singleInstance` | boolean | `true` | One game per user-data folder: a second launch quits and brings the first window forward, so two games never write one save. `false` turns it off. |
 | `external` | string[] | `[]` | https origins a link may open in the player's browser (`'https://store.steampowered.com'`). Everything else outside the game is refused. `startShell` throws on an origin that is not https. |
 
 **Environment**, each with the game's prefix, for checks and Steam launch options:
@@ -90,7 +91,8 @@ The bridge, on `window[bridge]`:
 |---|---|
 | `quit()` | Closes the game. |
 | `saves.read(name)` | The save's text, or `null`. Synchronous, so a page can load its saves at boot. A broken file falls back on its backup. |
-| `saves.write(name, text)` | Writes a save. Refused unless `text` is one whole JSON value. |
+| `saves.write(name, text)` | Writes a save, not waited for, with no answer. Refused unless `text` is one whole JSON value. |
+| `saves.writeNow(name, text)` | Writes a save and waits until it is on disk: true, or false when it was refused or the write failed. Use it on `pagehide` and wherever the game must know, since a plain `write` sent as the page goes may never arrive. It blocks the page while it writes, so keep `write` for saves during play. |
 | `fullscreen.get()` | True when the window is fullscreen. |
 | `fullscreen.set(on)` | Sets it. |
 | `fullscreen.onChange(fn)` | `fn(on)` whenever it changes, by F11, Alt+Enter or `set`. Returns a function that stops it. |

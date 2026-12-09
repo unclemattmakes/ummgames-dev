@@ -11,6 +11,8 @@
  *   beside the saves, read before the page exists, so there is no flash of fullscreen). F11 and
  *   Alt+Enter toggle it; Esc is left to the game.
  * - Saves are files (`saves.cjs`), one per save, in `<userData>/saves`, for Steam Cloud.
+ * - One game per user-data folder: a second launch quits and brings the first window forward
+ *   (`singleInstance: false` turns this off).
  * - Logs a game sends whole (`logs`) land beside the saves, written to a temp file and renamed.
  * - HID devices named in `hid` are granted with no chooser (a DualSense the game rumbles itself).
  * - The window never leaves the game: a navigation or redirect away from `app://bundle/` is
@@ -53,13 +55,11 @@ const DUALSENSE = Object.freeze({ vendorId: 0x054c, productIds: Object.freeze([0
  *   logs?: Record<string, { file: string, maxBytes?: number }>,
  *   switches?: readonly (string | [string, string])[],
  *   external?: readonly string[],
+ *   singleInstance?: boolean,
  * }} ShellOptions
  */
 
-/** The game's own origin: everything else is outside. */
-const BUNDLE = 'app://bundle'
-
-/** True for a URL or origin on the game's own scheme and host. @param {string} url */
+/** True for a URL or origin on the game's own scheme and host, `app://bundle`. @param {string} url */
 function inBundle(url) {
   try {
     const u = new URL(url)
@@ -76,6 +76,7 @@ const RESERVED = Object.freeze([
   'fullscreen',
   'readSave',
   'writeSave',
+  'writeSaveNow',
   'isFullscreen',
   'setFullscreen',
 ])
@@ -135,6 +136,24 @@ function startShell(options) {
   // Checks run on a folder of their own: a run on the real one could open the player's game, and
   // with saves in files it could do worse.
   if (env('USER_DATA')) app.setPath('userData', env('USER_DATA'))
+
+  // One game per profile: a second launch would share the saves and both would write them. The
+  // lock is per user-data folder, so it is taken after the folder is set; a second launch quits
+  // and brings the first window forward.
+  /** @type {import('electron').BrowserWindow | null} */
+  let mainWindow = null
+  if (options.singleInstance !== false) {
+    if (!app.requestSingleInstanceLock()) {
+      app.quit()
+      return
+    }
+    app.on('second-instance', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
+    })
+  }
 
   // Chromium's sandbox and zygote are off on every platform, Windows too. On Linux, Steam installs
   // depot files without the setuid bit and the Steam Linux Runtime rejects the zygote's
@@ -204,6 +223,7 @@ function startShell(options) {
         ],
       },
     })
+    mainWindow = win
     win.removeMenu()
     // The window never leaves the game: a link or redirect elsewhere would hand that site the
     // whole bridge. An allowed https origin opens in the player's browser instead.
@@ -249,6 +269,11 @@ function startShell(options) {
     event.returnValue = readSave(savesDir(), name)
   })
   ipcMain.on(ch('writeSave'), (_event, name, text) => writeSave(savesDir(), name, text))
+  // The confirmed write: the page waits for it and hears whether the save is on disk. For
+  // pagehide, where a plain send may not reach this process before the page goes.
+  ipcMain.on(ch('writeSaveNow'), (event, name, text) => {
+    event.returnValue = writeSave(savesDir(), name, text)
+  })
 
   // Logs the game sends whole every so often, beside the saves, so a playtest can be read
   // afterwards. Written to a temp file of its own and renamed, so a crash never leaves half a

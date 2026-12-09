@@ -108,6 +108,11 @@ function fakeElectron(userData) {
     perms: {},
     /** @type {[string, Function][]} */
     listeners: [],
+    /** The single-instance lock's answer, and whether it was asked. */
+    lock: true,
+    lockAsked: false,
+    /** @type {Record<string, Function>} */
+    appEvents: {},
   }
   /** @type {(v?: unknown) => void} */
   let resolveReady = () => {}
@@ -142,6 +147,18 @@ function fakeElectron(userData) {
       windows.push(this)
     }
     removeMenu() {}
+    minimized = false
+    focused = 0
+    isMinimized() {
+      return this.minimized
+    }
+    restore() {
+      this.minimized = false
+    }
+    show() {}
+    focus() {
+      this.focused++
+    }
     isDestroyed() {
       return this.destroyed
     }
@@ -173,7 +190,13 @@ function fakeElectron(userData) {
       },
       getPath: () => rec.userData,
       whenReady: () => whenReady,
-      on: () => {},
+      requestSingleInstanceLock: () => {
+        rec.lockAsked = true
+        return rec.lock
+      },
+      on: (/** @type {string} */ e, /** @type {Function} */ fn) => {
+        rec.appEvents[e] = fn
+      },
       quit: () => rec.quit++,
     },
     BrowserWindow,
@@ -319,6 +342,7 @@ describe('desktop/shell.cjs', () => {
       'myg:setFullscreen',
       'myg:voiceLog',
       'myg:writeSave',
+      'myg:writeSaveNow',
     ])
     // F11 toggles, and the page is told on the game's channel.
     win.input({ preventDefault() {} }, { type: 'keyDown', key: 'F11', alt: false })
@@ -492,6 +516,52 @@ describe('desktop/shell.cjs', () => {
     expect(fs.readFileSync(path.join(dir, 'voice.json'), 'utf8')).toBe('[2]')
   })
 
+  it('runs one game per profile: a second launch quits and brings the first forward', async () => {
+    process.env.GAME_USER_DATA = path.join(tmp, 'ud')
+    const f = fakeElectron(path.join(tmp, 'real'))
+    loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
+    expect(f.rec.lockAsked).toBe(true)
+    await f.ready()
+    const win = f.rec.windows[0]
+    win.minimized = true
+    f.rec.appEvents['second-instance']?.()
+    expect(win.minimized).toBe(false)
+    expect(win.focused).toBe(1)
+
+    const second = fakeElectron(path.join(tmp, 'real'))
+    second.rec.lock = false
+    loadWith('shell.cjs', second.electron).startShell({ title: 'G' })
+    expect(second.rec.quit).toBe(1)
+    await second.ready()
+    expect(second.rec.windows).toEqual([])
+    expect(Object.keys(second.rec.ipc)).toEqual([])
+  })
+
+  it('takes no lock when asked not to', async () => {
+    const f = fakeElectron(tmp)
+    f.rec.lock = false
+    loadWith('shell.cjs', f.electron).startShell({ title: 'G', singleInstance: false })
+    await f.ready()
+    expect(f.rec.lockAsked).toBe(false)
+    expect(f.rec.windows).toHaveLength(1)
+  })
+
+  it('confirms a write the page waits for, and says when it was refused', () => {
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
+    const now = /** @type {Function} */ (f.rec.ipc['game:writeSaveNow'])
+    const ok = { returnValue: null }
+    now(ok, 'meta', '{"a":1}')
+    expect(ok.returnValue).toBe(true)
+    expect(fs.readFileSync(path.join(tmp, 'saves', 'meta.json'), 'utf8')).toBe('{"a":1}')
+    const bad = { returnValue: null }
+    now(bad, 'meta', '{"a":')
+    expect(bad.returnValue).toBe(false)
+    const outside = { returnValue: null }
+    now(outside, '../meta', '{}')
+    expect(outside.returnValue).toBe(false)
+  })
+
   it('tells a closed window nothing when the fullscreen changes', async () => {
     const f = fakeElectron(tmp)
     loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
@@ -516,12 +586,14 @@ describe('desktop/preload.cjs', () => {
     }
     const b = f.rec.exposed.myDesktop
     expect(Object.keys(b).sort()).toEqual(['fullscreen', 'quit', 'saves', 'voiceLog'])
+    expect(Object.keys(b.saves).sort()).toEqual(['read', 'write', 'writeNow'])
     b.quit()
     b.voiceLog({ toString: () => '[1]' })
     b.saves.write('meta', 1)
     expect(b.saves.read('meta')).toBe(true)
     expect(b.fullscreen.get()).toBe(true)
     b.fullscreen.set('yes')
+    expect(b.saves.writeNow('meta', 2)).toBe(true)
     expect(f.rec.sent).toEqual([
       ['myg:quit'],
       ['myg:voiceLog', '[1]'],
@@ -529,6 +601,7 @@ describe('desktop/preload.cjs', () => {
       ['myg:readSave', 'meta'],
       ['myg:isFullscreen'],
       ['myg:setFullscreen', false],
+      ['myg:writeSaveNow', 'meta', '2'],
     ])
   })
 
