@@ -1,10 +1,10 @@
 // @ts-check
 /**
  * Drives a packaged desktop build (the shell in `runtime/desktop/`) with Playwright's Electron
- * support, and fails if the shell breaks: the bridge is on the page, F11 and Alt+Enter toggle
- * fullscreen and the page hears it, IndexedDB and localStorage work on `app://` and survive a
- * relaunch, saves are files with a backup, and the window the player chose is the one the next
- * launch opens. A game's own steps (its Quit item, its settings) use the same helpers.
+ * support, and fails if the shell breaks: the bridge is on the page, its Steam is off and
+ * harmless, F11 and Alt+Enter toggle fullscreen and the page hears it, IndexedDB and localStorage
+ * work on `app://` and survive a relaunch, saves are files with a backup, and the window the
+ * player chose is the one the next launch opens. A game's own steps (its Quit item, its settings) use the same helpers.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -86,6 +86,8 @@ export async function launchDesktop(o) {
       [`${p}_USER_DATA`]: o.userData,
       [`${p}_SOFTWARE`]: o.gpu ? '' : '1',
       [`${p}_QUERY`]: o.query ?? '',
+      // Steam off, whatever app id main.cjs gives: a check never signs in to Steam.
+      [`${p}_STEAM_APPID`]: '0',
       ...(o.env ?? {}),
     },
   })
@@ -180,6 +182,27 @@ export async function runShellChecks(o) {
     check(
       JSON.stringify(shape) === JSON.stringify(['function', 'function', 'function', 'function']),
       `window.${bridge} has quit, saves and fullscreen`,
+    )
+    const steam = await page.evaluate((name) => {
+      const s = /** @type {any} */ (window)[name]?.steam
+      if (!s || typeof s.running !== 'function') return 'there is no steam on the bridge'
+      try {
+        if (s.running() !== false) return 'running() is not false'
+        s.achievements(['UMM_CHECK'])
+        s.achievements('not a list')
+        s.stats({ UMM_CHECK: 1, bad: Number.NaN })
+        s.presence({ status: 'check' })
+        s.presence({})
+        s.timeline({ icon: 'steam_marker', title: 'check' })
+        s.timeline({ icon: () => 1, title: 7 })
+      } catch (e) {
+        return `a call threw: ${e instanceof Error ? e.message : e}`
+      }
+      return 'ok'
+    }, bridge)
+    check(
+      steam === 'ok',
+      `window.${bridge}.steam is off with app id 0, and its calls do not throw${steam === 'ok' ? '' : `: ${steam}`}`,
     )
     await page.evaluate((name) => {
       const w = /** @type {any} */ (window)

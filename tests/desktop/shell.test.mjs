@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fakeSdk, fakeSteamworks } from './fake-steamworks.mjs'
 
 const require = createRequire(import.meta.url)
 const DIR = fileURLToPath(new URL('../../runtime/desktop', import.meta.url))
@@ -260,26 +261,39 @@ function fakeElectron(userData) {
 }
 
 /**
- * Load a runtime/desktop file with `electron` answered by the stand-in, fresh each time.
+ * Load a runtime/desktop file with `electron` answered by the stand-in, fresh each time, and
+ * `steamworks-ffi-node` by `steamworks` when given (while the file loads and after, until the
+ * test ends: steam.cjs requires it lazily).
  * @param {string} file
  * @param {any} electron
+ * @param {any} [steamworks]
  */
-function loadWith(file, electron) {
+function loadWith(file, electron, steamworks) {
   const Module = /** @type {any} */ (require('node:module'))
   const original = Module._load
   Module._load = function (/** @type {string} */ request, /** @type {unknown[]} */ ...rest) {
     if (request === 'electron') return electron
+    if (request === 'steamworks-ffi-node') {
+      if (steamworks) return steamworks
+      throw new Error("Cannot find module 'steamworks-ffi-node'")
+    }
     return original.call(this, request, ...rest)
   }
-  try {
-    const full = path.join(DIR, file)
-    delete require.cache[full]
-    delete require.cache[path.join(DIR, 'saves.cjs')]
-    return require(full)
-  } finally {
+  restoreLoad = () => {
     Module._load = original
   }
+  const full = path.join(DIR, file)
+  delete require.cache[full]
+  delete require.cache[path.join(DIR, 'saves.cjs')]
+  delete require.cache[path.join(DIR, 'steam.cjs')]
+  return require(full)
 }
+/** Undo loadWith's stand-ins: run after each test. */
+let restoreLoad = () => {}
+afterEach(() => {
+  restoreLoad()
+  restoreLoad = () => {}
+})
 
 describe('desktop/shell.cjs', () => {
   /** @type {string} */
@@ -340,6 +354,11 @@ describe('desktop/shell.cjs', () => {
       'myg:quit',
       'myg:readSave',
       'myg:setFullscreen',
+      'myg:steamAchievements',
+      'myg:steamPresence',
+      'myg:steamRunning',
+      'myg:steamStats',
+      'myg:steamTimeline',
       'myg:voiceLog',
       'myg:writeSave',
       'myg:writeSaveNow',
@@ -466,6 +485,9 @@ describe('desktop/shell.cjs', () => {
     ['saves', 'q.json'],
     ['writeSave', 'q.json'],
     ['setFullscreen', 'q.json'],
+    ['steam', 'q.json'],
+    ['steamStats', 'q.json'],
+    ['steamRunning', 'q.json'],
     ['a-b', 'q.json'],
     ['log', '../out.json'],
     ['log', 'saves/meta.json'],
@@ -562,6 +584,74 @@ describe('desktop/shell.cjs', () => {
     expect(outside.returnValue).toBe(false)
   })
 
+  it('answers Steam calls as off, with no steam option, and never loads steam.cjs', async () => {
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
+    expect(require.cache[path.join(DIR, 'steam.cjs')]).toBeUndefined()
+    const ev = { returnValue: null }
+    f.rec.ipc['game:steamRunning']?.(ev)
+    expect(ev.returnValue).toBe(false)
+    for (const c of ['steamAchievements', 'steamStats', 'steamPresence', 'steamTimeline'])
+      expect(() => f.rec.ipc[`game:${c}`]?.({}, { bad: () => 1 })).not.toThrow()
+  })
+
+  it('starts Steam from the option, the environment over it, and stops it at quit', async () => {
+    process.env.GAME_STEAM_APPID = '480'
+    const sdkPath = fakeSdk(tmp)
+    const s = fakeSteamworks()
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron, s.module).startShell({
+      title: 'G',
+      steam: { appId: 123, sdkPath },
+    })
+    expect(s.calls).toContainEqual(['init', 480])
+    const ev = { returnValue: null }
+    f.rec.ipc['game:steamRunning']?.(ev)
+    expect(ev.returnValue).toBe(true)
+    s.calls.length = 0
+    f.rec.ipc['game:steamStats']?.({}, { runs: 2 })
+    f.rec.ipc['game:steamPresence']?.({}, {})
+    f.rec.ipc['game:steamTimeline']?.({}, { icon: 'steam_marker', title: 'T' })
+    f.rec.ipc['game:steamAchievements']?.({}, ['WIN'])
+    await new Promise((r) => setTimeout(r, 0))
+    expect(s.calls).toEqual([
+      ['SetStatInt32', 'USERSTATS', 'runs', 2],
+      ['StoreStats', 'USERSTATS'],
+      ['ClearRichPresence', 'FRIENDS'],
+      ['AddInstantaneousTimelineEvent', 'TIMELINE', 'T', '', 'steam_marker', 0, 0, 1],
+      ['SetAchievement', 'USERSTATS', 'WIN'],
+      ['StoreStats', 'USERSTATS'],
+    ])
+    f.rec.appEvents['will-quit']?.()
+    expect(s.calls.at(-1)).toEqual(['shutdown'])
+  })
+
+  it('leaves Steam off when the environment says 0, whatever the option', () => {
+    process.env.GAME_STEAM_APPID = '0'
+    const s = fakeSteamworks()
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron, s.module).startShell({
+      title: 'G',
+      steam: { appId: 123, sdkPath: fakeSdk(tmp) },
+    })
+    expect(s.calls).toEqual([])
+    const ev = { returnValue: null }
+    f.rec.ipc['game:steamRunning']?.(ev)
+    expect(ev.returnValue).toBe(false)
+  })
+
+  it('opens no window when Steam relaunches the game itself', async () => {
+    const s = fakeSteamworks({ restart: true })
+    const f = fakeElectron(tmp)
+    loadWith('shell.cjs', f.electron, s.module).startShell({
+      title: 'G',
+      steam: { appId: 480, sdkPath: fakeSdk(tmp), restartIfNecessary: true },
+    })
+    await f.ready()
+    expect(f.rec.quit).toBe(1)
+    expect(f.rec.windows).toEqual([])
+  })
+
   it('tells a closed window nothing when the fullscreen changes', async () => {
     const f = fakeElectron(tmp)
     loadWith('shell.cjs', f.electron).startShell({ title: 'G' })
@@ -585,7 +675,7 @@ describe('desktop/preload.cjs', () => {
       process.argv.splice(process.argv.indexOf(arg), 1)
     }
     const b = f.rec.exposed.myDesktop
-    expect(Object.keys(b).sort()).toEqual(['fullscreen', 'quit', 'saves', 'voiceLog'])
+    expect(Object.keys(b).sort()).toEqual(['fullscreen', 'quit', 'saves', 'steam', 'voiceLog'])
     expect(Object.keys(b.saves).sort()).toEqual(['read', 'write', 'writeNow'])
     b.quit()
     b.voiceLog({ toString: () => '[1]' })
@@ -623,6 +713,43 @@ describe('desktop/preload.cjs', () => {
     off()
     expect(f.rec.listeners).toEqual([])
     expect(heard).toEqual([true])
+  })
+
+  it('puts steam on the bridge, asks once whether it runs, and never throws', () => {
+    const f = fakeElectron(os.tmpdir())
+    const arg = `--umm-shell=${encodeURIComponent(JSON.stringify({ bridge: 'b', channel: 'g', logs: [] }))}`
+    process.argv.push(arg)
+    try {
+      loadWith('preload.cjs', f.electron)
+    } finally {
+      process.argv.splice(process.argv.indexOf(arg), 1)
+    }
+    const s = f.rec.exposed.b.steam
+    expect(Object.keys(s).sort()).toEqual([
+      'achievements',
+      'presence',
+      'running',
+      'stats',
+      'timeline',
+    ])
+    expect(s.running()).toBe(true)
+    expect(s.running()).toBe(true)
+    s.achievements(['A'])
+    s.stats({ a: 1 })
+    s.presence({})
+    s.timeline({ icon: 'steam_marker', title: 'T' })
+    expect(f.rec.sent).toEqual([
+      ['g:steamRunning'],
+      ['g:steamAchievements', ['A']],
+      ['g:steamStats', { a: 1 }],
+      ['g:steamPresence', {}],
+      ['g:steamTimeline', { icon: 'steam_marker', title: 'T' }],
+    ])
+    // A value IPC cannot copy throws in Electron's send: the bridge swallows it.
+    f.electron.ipcRenderer.send = () => {
+      throw new Error('An object could not be cloned')
+    }
+    expect(s.stats({ f: () => 1 })).toBeUndefined()
   })
 
   it('says how it must be started without its argument', () => {

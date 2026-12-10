@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.27.0 (2026-12-09)
+
+Steam, both ends: Steamworks in the desktop shell, and the SteamPipe upload as a kit command.
+
+- **New: `runtime/desktop/steam.cjs`, optional Steamworks in the shell.** `startShell` takes
+  `steam: { appId?, restartIfNecessary?, sdkPath? }`, and `<P>_STEAM_APPID` overrides the app id
+  (`480` for Valve's test app, `0` for off). It loads `steamworks-ffi-node` 0.12.0 lazily, with
+  Valve's dll from the game's `steamworks_sdk/redistributable_bin/`. No app id, no package, no
+  dll, no Steam client or a failed init each leave Steam off with one console line, and every
+  call a no-op. Callbacks run every 100 ms only while on. `restartAppIfNecessary` is called only
+  with `restartIfNecessary: true`.
+- **New: `steam` on the bridge**, there whether Steam is on or off:
+  `running(): boolean` (synchronous), `achievements(ids: string[])` (sets each not yet set, then
+  one `StoreStats`), `stats(stats: Record<string, number>)` (INT32 `SetStat` each, then one
+  `StoreStats`), `presence(values: Record<string, string>)` (`SetRichPresence` per key; `{}`
+  clears all), `timeline({ icon, title, description?, priority? })` (one instant Timeline
+  moment). The main process checks every value: identifiers of bounded length, finite numbers,
+  bounded strings and counts. None of the calls throws. The IPC names join `RESERVED`, so a log
+  cannot shadow `steam`.
+- **New: `desktopBuilder({ steam: true })`** packs `steam.cjs`, `steamworks-ffi-node`, `koffi`
+  and `@koromix/koffi-win32-x64` (found through the game's install, copied flat into
+  `resources/app/node_modules/`), and `steamworks_sdk/redistributable_bin/win64/**` when the game
+  has the dll. `steamFiles`, `STEAM_FILE` and `STEAM_SDK_DIR` are exported. New `root` option.
+- **New: `umm-dev desktop check` checks Steam off.** Every launch sets `<P>_STEAM_APPID=0`, and
+  the first checks that `steam.running()` is false and no call throws.
+- **New: `umm-dev steam upload [--dry-run] [--bundle <dir>]`**, the SteamPipe upload in the kit.
+  It stages the packaged build in `<dir>/content/windows`, writes the app and depot scripts from
+  code (no templates in the game), and runs `steamcmd +run_app_build`. The ids and the account
+  come from `STEAM_APPID`, `STEAM_DEPOT_WINDOWS`, `STEAM_USERNAME` and `STEAM_PASSWORD` (or
+  steamcmd's saved login), never from config. The description is package.json's version and the
+  short commit. New config section `steam` (`bundle`, `dir`, `exclude`). docs/steam.md.
+- **`umm-dev copy`** says `steamworks-ffi-node` is needed only for the `steam` option, instead of
+  "add it". `RUNTIME_PACKAGES` gains `steamworks-ffi-node`, scoped to `desktop/`.
+- **Tested against real Steam (2026-12-09):** the bridge on app 480 in Node and in Electron
+  44.9.3, with four Valve-signed `steam_api64.dll` files of different SDK ages: on, presence set
+  and cleared, a Timeline moment through both calls (1.61 and later, and 1.60), and a dll older
+  than the Timeline staying quiet. A scratch package built by electron-builder with `steam: true`
+  started Steam from inside the package. Not tested: an achievement or stat that exists (only
+  unknown names were sent, so no account changed), Steam's overlay, the Deck, and a real upload
+  (needs a build account).
+- **Taken on the rec (2026-12-09):** the bridge uses the package's flat bindings through its
+  private `libraryLoader`, since its helpers store after every achievement and it has no
+  Timeline; a missing binding leaves Steam off, and the version is pinned. The alternative, its
+  helpers, would break "one StoreStats per call". `steam: true` packs only the win64 dll, not all
+  of `redistributable_bin`, since the package is Windows x64. A stat's fraction is cut, and an
+  out-of-range value held at INT32's end, rather than the stat dropped. A Timeline moment is a
+  marker with no suggested clip. `<P>_STEAM_APPID=0` means off, so the desktop check never starts
+  Steam whatever `main.cjs` says. The upload keeps the env names games' own scripts used
+  (`BUILD_DESCRIPTION`, `STEAM_SET_LIVE`, `STEAM_PREVIEW`, `STEAM_CMD`) and adds `+dirty` to the
+  description of an unclean tree.
+- **To take it:** `pnpm update @ummgames/dev`, then copy the shell again
+  (`umm-dev copy desktop --to electron/`): `umm-dev desktop check` fails on a shell without
+  `steam` on the bridge. For Steam, follow docs/desktop.md's Steam quick start. A game moving its
+  own SteamPipe script to `umm-dev steam upload` deletes its VDF templates and gitignores
+  `steam/`.
+
 ## 0.26.1 (2026-12-09)
 
 - **Fix: `umm-dev decisions` never scans `node_modules`.** In a repo with no `.gitignore`, git

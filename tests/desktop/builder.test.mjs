@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { desktopBuilder, SHELL_FILES } from '../../src/desktop/builder.mjs'
+import { desktopBuilder, SHELL_FILES, STEAM_FILE, steamFiles } from '../../src/desktop/builder.mjs'
 import { assertOwnUserData, createChecks } from '../../src/desktop/check.mjs'
 import { listRuntime } from '../../src/runtime/source.mjs'
 
@@ -68,7 +68,83 @@ describe('desktopBuilder', () => {
     const shipped = listRuntime()
       .filter((f) => f.startsWith('runtime/desktop/'))
       .map((f) => f.slice('runtime/desktop/'.length))
-    expect([...shipped, 'main.cjs'].sort()).toEqual([...SHELL_FILES].sort())
+    expect([...shipped, 'main.cjs'].sort()).toEqual([...SHELL_FILES, STEAM_FILE].sort())
+  })
+})
+
+describe('desktopBuilder steam', () => {
+  /** A game whose install holds the packages steam needs, flat, and maybe the SDK. @param {string} name @param {{ sdk?: boolean, native?: boolean }} o */
+  const game = (name, o = {}) => {
+    const root = path.join(tmp, name)
+    /** @param {string} pkg */
+    const add = (pkg) => {
+      const dir = path.join(root, 'node_modules', ...pkg.split('/'))
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(
+        path.join(dir, 'package.json'),
+        JSON.stringify({ name: pkg, version: '1.0.0', main: 'index.js' }),
+      )
+      fs.writeFileSync(path.join(dir, 'index.js'), 'module.exports = {}\n')
+    }
+    fs.mkdirSync(root, { recursive: true })
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name }))
+    add('steamworks-ffi-node')
+    add('koffi')
+    if (o.native !== false) add('@koromix/koffi-win32-x64')
+    if (o.sdk) {
+      const dll = path.join(root, 'steamworks_sdk', 'redistributable_bin', 'win64')
+      fs.mkdirSync(dll, { recursive: true })
+      fs.writeFileSync(path.join(dll, 'steam_api64.dll'), '')
+    }
+    return root
+  }
+  const options = { appId: 'a', productName: 'b', executableName: 'c' }
+
+  it('packs steam.cjs, the packages from the game, and the SDK when it is there', () => {
+    const root = game('with-sdk', { sdk: true })
+    const c = desktopBuilder({ ...options, steam: true, root })
+    const nm = (/** @type {string} */ p) => fs.realpathSync(path.join(root, 'node_modules', p))
+    expect(c.files).toEqual([
+      'electron/main.cjs',
+      'electron/shell.cjs',
+      'electron/preload.cjs',
+      'electron/saves.cjs',
+      'electron/steam.cjs',
+      'dist/**/*',
+      'package.json',
+      '!node_modules/**/*',
+      'steamworks_sdk/redistributable_bin/win64/**/*',
+      {
+        from: nm('steamworks-ffi-node'),
+        to: 'node_modules/steamworks-ffi-node',
+        filter: expect.arrayContaining(['**/*', '!prebuilds/linux-*/**']),
+      },
+      { from: nm('koffi'), to: 'node_modules/koffi', filter: expect.arrayContaining(['**/*']) },
+      {
+        from: nm('@koromix/koffi-win32-x64'),
+        to: 'node_modules/@koromix/koffi-win32-x64',
+        filter: ['**/*'],
+      },
+    ])
+  })
+
+  it('warns and packs no dll without the SDK, and says what is not installed', () => {
+    /** @type {string[]} */
+    const warned = []
+    const files = steamFiles(game('no-sdk'), (l) => warned.push(l))
+    expect(files.some((f) => typeof f === 'string')).toBe(false)
+    expect(warned[0]).toMatch(/no steamworks_sdk\/redistributable_bin\/win64\/steam_api64\.dll/)
+    expect(() => steamFiles(game('no-native', { native: false }), () => {})).toThrow(
+      /koffi-win32-x64/,
+    )
+    const bare = path.join(tmp, 'bare')
+    fs.mkdirSync(bare, { recursive: true })
+    fs.writeFileSync(path.join(bare, 'package.json'), '{}')
+    expect(() => steamFiles(bare)).toThrow(/steamworks-ffi-node/)
+  })
+
+  it('leaves steam out unless asked', () => {
+    expect(desktopBuilder(options).files).not.toContain('electron/steam.cjs')
   })
 })
 

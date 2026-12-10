@@ -11,6 +11,10 @@
  * - `fullscreen.get()`, `fullscreen.set(on)` and `fullscreen.onChange(fn)` read, set and follow
  *   the window, however it changed (F11, Alt+Enter, the game's settings). `onChange` returns a
  *   function that stops following.
+ * - `steam.running()`, `steam.achievements(ids)`, `steam.stats(stats)`, `steam.presence(values)`
+ *   and `steam.timeline(moment)`: Steam, through `steam.cjs`. There whether Steam is on or off;
+ *   off, `running()` is false and the rest do nothing. `running()` asks once and keeps the
+ *   answer, since the shell decides at launch. None of them throws, and none waits.
  * - one method per log the shell keeps (`logs` in `shell.cjs`): `<method>(text)` writes it whole
  *   beside the saves.
  *
@@ -26,6 +30,19 @@ const config = (() => {
   return JSON.parse(decodeURIComponent(arg.slice('--umm-shell='.length)))
 })()
 const ch = (/** @type {string} */ name) => `${config.channel}:${name}`
+
+/**
+ * Send to the shell without throwing: a value IPC cannot copy (a function, say) is dropped here,
+ * as the shell would drop a bad one.
+ * @param {string} name @param {unknown} value
+ */
+const sendSafe = (name, value) => {
+  try {
+    ipcRenderer.send(ch(name), value)
+  } catch {}
+}
+/** @type {boolean | undefined} */
+let steamRunning
 
 /** @type {Record<string, unknown>} */
 const api = {
@@ -48,6 +65,17 @@ const api = {
         ipcRenderer.removeListener(ch('fullscreen'), listener)
       }
     },
+  },
+  steam: {
+    running: () => {
+      if (steamRunning === undefined)
+        steamRunning = ipcRenderer.sendSync(ch('steamRunning')) === true
+      return steamRunning
+    },
+    achievements: (/** @type {unknown} */ ids) => sendSafe('steamAchievements', ids),
+    stats: (/** @type {unknown} */ stats) => sendSafe('steamStats', stats),
+    presence: (/** @type {unknown} */ values) => sendSafe('steamPresence', values),
+    timeline: (/** @type {unknown} */ moment) => sendSafe('steamTimeline', moment),
   },
 }
 for (const method of config.logs)

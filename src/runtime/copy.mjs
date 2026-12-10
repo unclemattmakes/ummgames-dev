@@ -258,14 +258,27 @@ function place({ runtimePath, dest, root, namedOne, force, dryRun, hint, text: m
  * depends on, and that this repo has as a devDependency so the runtime typecheck covers them.
  * Anything else a runtime file needs travels with it, in its own folder.
  */
-export const RUNTIME_PACKAGES = ['three', 'electron']
+export const RUNTIME_PACKAGES = ['three', 'electron', 'steamworks-ffi-node']
+
+/**
+ * Runtime packages a copy names but a game needs only for one feature, each with the reason
+ * `umm-dev copy` gives in place of "add it".
+ * @type {Readonly<Record<string, string>>}
+ */
+export const OPTIONAL_PACKAGES = Object.freeze({
+  'steamworks-ffi-node': "add it only for startShell's steam option (docs/desktop.md)",
+})
 
 /**
  * The runtime folders a package, or Node's own modules (`node:`), may be named in, when not
  * every folder: Electron and Node run only the desktop shell; a page has neither.
  * @type {Readonly<Record<string, readonly string[]>>}
  */
-export const RUNTIME_SCOPES = Object.freeze({ electron: ['desktop'], 'node:': ['desktop'] })
+export const RUNTIME_SCOPES = Object.freeze({
+  electron: ['desktop'],
+  'steamworks-ffi-node': ['desktop'],
+  'node:': ['desktop'],
+})
 
 /**
  * True when a file in `runtime/<folder>/` may import `spec` by name: a package in

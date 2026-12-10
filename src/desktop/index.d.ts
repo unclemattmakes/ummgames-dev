@@ -9,6 +9,31 @@ import type { ElectronApplication, Page } from 'playwright'
 /** `['main.cjs', 'shell.cjs', 'preload.cjs', 'saves.cjs']`: what the package takes from the shell's folder. */
 export declare const SHELL_FILES: readonly string[]
 
+/** `'steam.cjs'`: the shell's file for the `steam` option, added to the package by `steam: true`. */
+export declare const STEAM_FILE: string
+
+/** `'steamworks_sdk/redistributable_bin'`: where the game keeps Valve's Steamworks redistributables. */
+export declare const STEAM_SDK_DIR: string
+
+/** An electron-builder file set: a folder outside the game's own files, copied to `to` in the app. */
+export interface FileSet {
+  from: string
+  to: string
+  filter: string[]
+}
+
+/**
+ * What `steam: true` packs: `steamworks-ffi-node`, `koffi` and `@koromix/koffi-win32-x64`, each
+ * found through the game's install (pnpm's links followed) and copied into a flat `node_modules/`
+ * beside the shell, and `steamworks_sdk/redistributable_bin/win64/**` when the game has
+ * `steam_api64.dll` there. Throws when a package is not installed; calls `warn` (default
+ * `console.warn`), and packs no dll, when the game has none.
+ */
+export declare function steamFiles(
+  root: string,
+  warn?: (line: string) => void,
+): (string | FileSet)[]
+
 export interface DesktopBuilderOptions {
   /** The app id, reverse-DNS: `'com.example.my-game'`. */
   appId: string
@@ -30,6 +55,14 @@ export interface DesktopBuilderOptions {
   output?: string
   /** Chromium languages kept. Default `['en-US']`: each other one is about 1 MB. */
   languages?: readonly string[]
+  /**
+   * Pack Steam: `steam.cjs` in the shell's files, and what `steamFiles` finds. Needs
+   * `steamworks-ffi-node` in the game's devDependencies, and packaging on Windows x64. Default
+   * false.
+   */
+  steam?: boolean
+  /** The game's root, where `steam` looks for packages and the SDK. Default `process.cwd()`. */
+  root?: string
 }
 
 /** An electron-builder config for the shell: a Windows `dir` build, no asar, `dist/` and the shell only. */
@@ -39,7 +72,7 @@ export declare function desktopBuilder(options: DesktopBuilderOptions): {
   copyright?: string
   asar: false
   directories: { output: string }
-  files: string[]
+  files: (string | FileSet)[]
   electronLanguages: string[]
   win: { target: string[]; executableName: string; icon: string }
 }
@@ -68,8 +101,9 @@ export declare function assertOwnUserData(
 ): Promise<void>
 
 /**
- * Launch the packaged exe on `userData`, with the shell's env set from `envPrefix`. Throws, with
- * the app closed, when the exe does not take that folder.
+ * Launch the packaged exe on `userData`, with the shell's env set from `envPrefix`, and Steam off
+ * (`<P>_STEAM_APPID=0`; `env` may set another). Throws, with the app closed, when the exe does
+ * not take that folder.
  */
 export declare function launchDesktop(options: {
   exe: string
@@ -122,9 +156,10 @@ export interface DesktopCheckOptions extends DesktopConfig {
 }
 
 /**
- * The shell's checks on a packaged exe: the bridge, F11 and Alt+Enter, the page hearing them,
- * IndexedDB and localStorage across a relaunch, saves as files with a backup, a save name that
- * cannot leave its folder, and the chosen window at the next launch. Throws when the exe is
+ * The shell's checks on a packaged exe: the bridge, its `steam` member off and harmless, F11 and
+ * Alt+Enter, the page hearing them, IndexedDB and localStorage across a relaunch, saves as files
+ * with a backup, a save name that cannot leave its folder, and the chosen window at the next
+ * launch. Throws when the exe is
  * missing. Returns the checks, for the game's own steps after.
  */
 export declare function runShellChecks(options: DesktopCheckOptions): Promise<Checks>

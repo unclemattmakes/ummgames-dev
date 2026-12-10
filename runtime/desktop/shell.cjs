@@ -20,13 +20,17 @@
  *   https origin in `external` opens in the player's browser instead.
  * - Chromium's sandbox and zygote are off on every platform (see the switches below); sound may
  *   start with no gesture.
+ * - Steam (`steam.cjs`), when the `steam` option is given: achievements, stats, Rich Presence and
+ *   Timeline moments. The bridge has `steam` either way; with Steam off its calls do nothing.
  *
  * Environment, for checks and Steam launch options, each with the game's `envPrefix`:
  * `<P>_USER_DATA` (a folder of the check's own), `<P>_WINDOWED=1`, `<P>_SOFTWARE=1` (WebGL on the
- * CPU), `<P>_QUERY` (the page's URL flags: `GAME_QUERY="mute=1" %command%`).
+ * CPU), `<P>_QUERY` (the page's URL flags: `GAME_QUERY="mute=1" %command%`), `<P>_STEAM_APPID`
+ * (the Steam app id, over the option's; `480` is Valve's test app, `0` turns Steam off).
  *
- * Requires `electron`, which the game depends on, and `./saves.cjs` beside it; the window loads
- * `./preload.cjs` beside it. Copy the folder: `umm-dev copy desktop --to electron/`.
+ * Requires `electron`, which the game depends on, and `./saves.cjs` beside it, and `./steam.cjs`
+ * only with the `steam` option; the window loads `./preload.cjs` beside it. Copy the folder:
+ * `umm-dev copy desktop --to electron/`.
  */
 
 const fs = require('node:fs')
@@ -56,7 +60,14 @@ const DUALSENSE = Object.freeze({ vendorId: 0x054c, productIds: Object.freeze([0
  *   switches?: readonly (string | [string, string])[],
  *   external?: readonly string[],
  *   singleInstance?: boolean,
+ *   steam?: SteamOptions,
  * }} ShellOptions
+ *
+ * @typedef {{
+ *   appId?: number,
+ *   restartIfNecessary?: boolean,
+ *   sdkPath?: string,
+ * }} SteamOptions
  */
 
 /** True for a URL or origin on the game's own scheme and host, `app://bundle`. @param {string} url */
@@ -79,6 +90,12 @@ const RESERVED = Object.freeze([
   'writeSaveNow',
   'isFullscreen',
   'setFullscreen',
+  'steam',
+  'steamRunning',
+  'steamAchievements',
+  'steamStats',
+  'steamPresence',
+  'steamTimeline',
 ])
 
 /**
@@ -183,6 +200,23 @@ function startShell(options) {
 
   const query = env('QUERY').replace(/^\?/, '')
 
+  // Steam, when the game asks for it (steam.cjs). It starts before the window, so Steam knows
+  // the game before anything draws; anything missing leaves it off, said in one console line.
+  /** @type {import('./steam.cjs').Steam | null} */
+  const steam = options.steam
+    ? require('./steam.cjs').startSteam({
+        envAppId: env('STEAM_APPID'),
+        quit: () => app.quit(),
+        ...(options.steam.appId !== undefined ? { appId: options.steam.appId } : {}),
+        ...(options.steam.restartIfNecessary !== undefined
+          ? { restartIfNecessary: options.steam.restartIfNecessary }
+          : {}),
+        ...(options.steam.sdkPath !== undefined ? { sdkPath: options.steam.sdkPath } : {}),
+      })
+    : null
+  if (steam?.restarting) return
+  app.on('will-quit', () => steam?.shutdown())
+
   // The window, kept beside the saves: read before the page exists, so a player who chose a
   // window never sees a flash of fullscreen first.
   const displayFile = () => path.join(app.getPath('userData'), 'display.json')
@@ -262,6 +296,16 @@ function startShell(options) {
   }
 
   ipcMain.on(ch('quit'), () => app.quit())
+
+  // Steam's calls (steam.cjs checks every value). With Steam off, or no steam option, running()
+  // is false and the rest do nothing.
+  ipcMain.on(ch('steamRunning'), (event) => {
+    event.returnValue = steam?.running() === true
+  })
+  ipcMain.on(ch('steamAchievements'), (_event, ids) => void steam?.achievements(ids))
+  ipcMain.on(ch('steamStats'), (_event, stats) => steam?.stats(stats))
+  ipcMain.on(ch('steamPresence'), (_event, values) => steam?.presence(values))
+  ipcMain.on(ch('steamTimeline'), (_event, e) => steam?.timeline(e))
 
   // The saves (saves.cjs). The page reads them synchronously at boot, before anything draws.
   const savesDir = () => path.join(app.getPath('userData'), 'saves')

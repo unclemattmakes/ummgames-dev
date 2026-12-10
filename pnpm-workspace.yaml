@@ -2,3 +2,7 @@ allowBuilds:
   # Types only: the shell in runtime/desktop/ is typechecked against it; no binary is fetched.
   electron: false
   esbuild: true
+  # Types only, for runtime/desktop/steam.cjs. koffi's script builds from source when no
+  # prebuilt fits; its prebuilt comes as an optional package. steamworks-ffi-node's only prints.
+  koffi: false
+  steamworks-ffi-node: false

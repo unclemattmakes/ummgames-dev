@@ -1,6 +1,6 @@
 {
   "name": "@ummgames/dev",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "description": "Shared dev tools for Uncle Matt Makes Games: capture, trailer and store art, site build plugins, agent tooling and configs.",
   "license": "MIT",
   "author": "UMM LLC",
@@ -142,6 +142,7 @@
     "electron": "44.9.3",
     "meshoptimizer": "1.3.0",
     "playwright": "1.62.1",
+    "steamworks-ffi-node": "0.12.0",
     "three": "0.185.1",
     "typescript": "6.0.3",
     "vite": "8.3.5",

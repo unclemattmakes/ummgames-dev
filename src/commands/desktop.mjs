@@ -11,13 +11,14 @@ import { loadConfig } from '../config.mjs'
 import { runShellChecks } from '../desktop/check.mjs'
 
 export const describe =
-  'check a packaged desktop build: fullscreen keys, storage, saves, the window'
+  'check a packaged desktop build: fullscreen keys, storage, saves, the window, Steam off'
 
 const HELP = `usage: umm-dev desktop check [--gpu] [--out <dir>]
 
   check   launch the packaged exe (desktop.exe in umm-dev.config.mjs) on a user-data folder of
-          its own and fail if the shell breaks: the bridge is on the page, F11 and Alt+Enter
-          toggle fullscreen and the page hears them, IndexedDB and localStorage work and survive
+          its own and fail if the shell breaks: the bridge is on the page, its steam member is
+          off (every launch sets <envPrefix>_STEAM_APPID=0) and its calls do not throw, F11 and
+          Alt+Enter toggle fullscreen and the page hears them, IndexedDB and localStorage work and survive
           a relaunch, saves are files with a backup, a save name cannot leave its folder, and the
           chosen window is the one the next launch opens
     --gpu  render on the GPU (wrap the run in umm-dev gpu run); without it, WebGL runs on the
