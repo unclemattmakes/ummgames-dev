@@ -79,6 +79,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev worktree` | Hydrate a new git worktree, or remove one without following its links | [agent](docs/agent.md) |
 | `umm-dev merge` | Resolve markdown append and table-row conflicts, by hand or as a merge driver | [agent](docs/agent.md) |
 | `umm-dev guard` | Repo guards: em dashes, CLAUDE.md size, a path denylist, git hooks | [guard](docs/guard.md) |
+| `umm-dev decisions` | Decision IDs from the date and a slug, so parallel sessions never clash; a check that the log and every citation agree | [decisions](docs/decisions.md) |
 | `umm-dev desktop` | `desktop check` drives a packaged desktop build and fails if the shell breaks: fullscreen keys, storage, saves, the window | [desktop](docs/desktop.md) |
 | `umm-dev perf` | `perf top` sums a CPU profile's self time by function; `perf places` measures draw calls, frame time and stills in each of the game's places, one checkout against another | [perf](docs/perf.md) |
 | `umm-dev questions` | Retired 2026-12-03: lists what an old questions file still holds while a repo retires it | [questions](docs/answering.md) |

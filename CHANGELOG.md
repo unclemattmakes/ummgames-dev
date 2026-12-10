@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.26.0 (2026-12-09)
+
+- **New: `umm-dev decisions`, dated decision IDs and a check.** A counter ("the next D-number")
+  clashed again and again when parallel sessions wrote one log, and each clash meant renumbering
+  through code, docs and commits. `decisions id <words>` prints an ID from the date and a slug
+  (`D-2026-12-09-camera-hurry`), which needs no look at the log. `decisions` (or
+  `decisions check`) fails on a dated ID defined twice, a malformed one, a numbered entry after
+  dated IDs began, and a citation in any text file that the log does not define. An old numbered
+  clash is a warning: old numbers are frozen, never renumbered. New config section `decisions`
+  (`logs`, `exclude`); most games need none. docs/decisions.md.
+- **docs/agents.md:** the paste block gains a line on dated IDs. Paste it into each game's
+  `CLAUDE.md` in place of any "fetch main before taking a number" rule.
+- **Taken on the rec (2026-12-09):** the slug is capped at five words and must be lowercase, so
+  IDs stay short enough for a code comment and one spelling per decision. Old numbered citations
+  (`D12`) are not checked, because in code that pattern is too often something else. The switch
+  needs no marker: a log's first dated entry is where numbers stop.
+- **To take it:** `pnpm update @ummgames/dev`, add `umm-dev decisions` to the game's check
+  script, and update the `CLAUDE.md` block. Nothing changes until the log's first dated entry.
+
 ## 0.25.0 (2026-12-09)
 
 From the 2026-12-06 review, and two `headers()` changes several games asked for.

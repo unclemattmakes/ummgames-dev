@@ -47,6 +47,9 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
   them; in an unattended run, put it at the top of the final report. A repo that still has a
   `docs/QUESTIONS.md` retires it: fold `ANSWERS.md` into the decision log, take the rec on the
   open questions, ask the rest in chat, delete both files.
+- A new decision log entry takes a dated ID from `umm-dev decisions id <two to four words>`
+  (`D-YYYY-MM-DD-slug`), never the next number. Old numbers stay; never renumber one. Run
+  `umm-dev decisions` before committing an entry or a citation.
 - The kit tracks `main`. Updating it is its own change: `pnpm update @ummgames/dev`, read the
   kit's CHANGELOG.md since the old version, then run `umm-dev drift` and follow docs/upgrading.md.
 ```
@@ -65,6 +68,7 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
 | Wrap GPU work in `gpu run` | Two sessions measuring the GPU at once both get wrong numbers, and a capture can drop frames. The lease is machine-wide, so it also covers sessions in other repos. A `gpu run` inside another one waits on itself until its wait limit. |
 | Never bypass a check | The checks exist because something shipped broken once. A bypass hides the problem from the next session too, and CI runs the same check anyway. |
 | `worktree remove`, never `rm -rf` | A worktree can hold junctions into the main checkout (`node_modules`, `public`). A recursive delete can follow them. `remove` unlinks them first, and refuses when uncommitted work, an unreachable commit or a nested worktree would be lost. |
+| Dated decision IDs, not the next number | Parallel sessions each read their own copy of the log, so two take the same number and one renumbers later, through code, docs and commits that cannot change. Checking harder did not stop it: sessions following the procedure still clashed. A dated ID needs no look at the log. See [decisions.md](decisions.md). |
 | A kit update is its own change | Runtime copies do not follow the kit by themselves, so an update also needs a drift pass. Mixing it into feature work hides both. |
 
 ## Gotchas that catch agents
