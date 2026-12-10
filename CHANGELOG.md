@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.1 (2026-12-09)
+
+- **Fix: `umm-dev decisions` never scans `node_modules`.** In a repo with no `.gitignore`, git
+  lists `node_modules` as untracked, and the check read the kit's own docs there and failed on
+  their example IDs. Found by the 0.26.0 install check in a scratch project.
+
 ## 0.26.0 (2026-12-09)
 
 - **New: `umm-dev decisions`, dated decision IDs and a check.** A counter ("the next D-number")

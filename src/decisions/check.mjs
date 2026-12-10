@@ -28,6 +28,8 @@ export const DEFAULT_PREFIX = 'D'
 export const MAX_WORDS = 5
 /** Files over this size are not scanned for citations. */
 const MAX_BYTES = 8 << 20
+/** Paths never scanned for citations, whatever git lists. */
+const NOT_OURS = /(^|\/)node_modules\//
 
 /**
  * @typedef {{ file: string, prefix: string }} Log
@@ -201,7 +203,9 @@ export function checkDecisions({ root, logs, exclude = [] }) {
   let cited = 0
   const scan = [...defined.keys()].map((prefix) => ({ prefix, re: patterns(prefix).any }))
   for (const file of files) {
-    if (file.startsWith('../') || skip.some((r) => r.test(file))) continue
+    // node_modules is skipped even where git would list it (a repo with no .gitignore): the
+    // kit's own docs there cite example IDs.
+    if (file.startsWith('../') || NOT_OURS.test(file) || skip.some((r) => r.test(file))) continue
     const abs = path.join(root, file)
     let size = 0
     try {

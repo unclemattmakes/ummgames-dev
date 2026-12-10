@@ -119,7 +119,8 @@ new numbers. A line near the top of the log saying so helps a reader:
 
 The check finds entries by their position at the start of a line, so it reads tables, headings
 and bold-led lists alike. It then reads every text file git lists, under 8 MB, for tokens shaped
-like `<prefix>-<4 digits>-<2>-<2>...`, and checks each one against the entries. It does not read
+like `<prefix>-<4 digits>-<2>-<2>...`, and checks each one against the entries. It never reads
+`node_modules`, even in a repo with no `.gitignore`, where git lists it as untracked. It does not read
 old numbered citations (`D12`): in code, `D12` is too often something else (a 3D type, a key, a
 cell). Since dated IDs never need renumbering, there is nothing about old numbers left to check
 except their clashes, which it reports as warnings.

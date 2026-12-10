@@ -159,6 +159,17 @@ describe('check', () => {
     expect(r.errors).toEqual([])
   })
 
+  it('never scans node_modules, even when git lists it (no .gitignore)', () => {
+    const dir = repo({
+      [LOG]: OLD,
+      'node_modules/@ummgames/dev/docs/decisions.md': 'Cite D-2026-12-09-camera-hurry.\n',
+      'nested/node_modules/pkg/a.md': 'D-2026-12-09-camera-hurry\n',
+    })
+    const r = checkDecisions({ root: dir, logs: [{ file: LOG, prefix: 'D' }] })
+    expect(r.errors).toEqual([])
+    expect(r.cited).toBe(0)
+  })
+
   it('catches a clash across a log and its archive under one prefix', () => {
     const dir = repo({
       [LOG]: '| D-2026-12-09-camera-hurry | 2026-12-09 | Here. |\n',
