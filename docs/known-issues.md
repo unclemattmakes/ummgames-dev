@@ -37,6 +37,7 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 | A config that fails to load makes `guard` exit 1, not 2 | Read the message: it names the config error |
 | The merge driver without `%P` skips the markdown check, so it resolves any file | Always pass `%P`, as docs/agent.md shows |
 | `worktree remove <relative path>` resolves the path under `worktree.dir`, not the working directory | Pass a name, or an absolute path |
+| On a machine at 90% CPU or more, `pnpm check` times out in `tests/agent/gpu.test.mjs` (its own 15 s waits) and in other tests that spawn `umm-dev` (vitest's 5 s). `main` fails the same way | Run the check when the machine is quieter; `--testTimeout=60000` clears all but the gpu waits |
 
 ## Runtime, presets and audio
 
@@ -46,6 +47,7 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 | `copy` does not warn when a file of the same name already exists elsewhere in the game | `--dry-run` first, and search for the file name |
 | The Playwright preset replaces any `projects` a game passes | Build the config, then replace or extend its `projects` before `defineConfig` ([presets.md](presets.md)) |
 | The Playwright preset's `devCommand` defaults to `pnpm dev` | Under npm, pass `devCommand: 'npm run dev --'` |
+| Installed with npm, `umm-dev help` fails with `Cannot find package 'typescript'`: listing the commands loads `making-of`, which imports its optional peer. pnpm installs the peer, so games on pnpm never see it. Found in 0.26.1 and 0.27.0 | Under npm, add `typescript` to the devDependencies, or run a command by name (`umm-dev steam --help`) |
 | `loudness` does not convert a string from the config, and then says `--target needs a number` even with no flag given | Write numbers, not strings, in the `loudness` section |
 | `loudness` reads any file with 4 or more channels as 5.1, so a quad file's 4th channel weighs 0 | Meter quad files as stereo pairs |
 | `runtime/dev/palette.ts`: `destroy()` removes the tuner panel without calling its `close()`, so its 500 ms poll keeps running | Close the tuner before destroying the palette |
