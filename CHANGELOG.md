@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.28.0 (2026-12-17)
+
+Pacing: a host that reads how a run feels, after the director in Left 4 Dead.
+
+- **New: `runtime/sim/pacing.ts`**, the engine. The game tells it what happened and how the player
+  stands, and reads back `press` (how hard to press) and `call` (`lift`, `surge`, `relief`, `boost`
+  or none). It keeps what it learned of a player between runs as plain data. It imports nothing and
+  is deterministic.
+- **New: `runtime/dev/pace-hud.ts`**, its dev readout, with a button for each call. It takes the pace
+  itself, not a game's world, so a copy needs no edits.
+- **New: docs/pacing.md**, with the wiring, numbers to start from and what to watch for.
+- **To take it:** nothing changes for a game that does not want it. A game with its own copy runs
+  `umm-dev copy sim/pacing.ts --force` and `umm-dev copy dev/pace-hud.ts --force`, then passes the
+  readout its pace: `hud.update(world.pace, dt)`.
+
 ## 0.27.0 (2026-12-09)
 
 Steam, both ends: Steamworks in the desktop shell, and the SteamPipe upload as a kit command.

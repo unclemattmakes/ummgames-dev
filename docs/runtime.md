@@ -284,12 +284,12 @@ UMM_DEV_REPO=../ummgames-dev umm-dev drift --diff   # diff offline, from a clone
 
 Dev tools a game loads in its dev build: a frame-time recorder and HUD, a Ctrl/Cmd+K command bar
 over a tool list, and a live tuner panel. Import them lazily from a dev-only path, so none of it
-reaches the production entry chunk. `palette.ts` reaches every other file here, so copy the whole
+reaches the production entry chunk. `palette.ts` reaches every other file here but `perf-handle.ts` and `pace-hud.ts`, so copy the whole
 folder (`umm-dev copy dev`) to use it.
 
 | File | Imports |
 |---|---|
-| `perf-recorder.ts`, `fuzzy.ts`, `registry-types.ts`, `tuner-panel.ts` | nothing |
+| `perf-recorder.ts`, `fuzzy.ts`, `registry-types.ts`, `tuner-panel.ts`, `pace-hud.ts` ([pacing.md](pacing.md)) | nothing |
 | `perf-hud.ts` | `perf-recorder` (types) |
 | `perf-handle.ts` | `perf-recorder` |
 | `registry.ts` | `registry-types` |
@@ -987,6 +987,7 @@ imports another.
 | `rng.ts` | nothing | Every random draw, from a seed. |
 | `det.ts` | nothing | Trig, `exp`, `ln` and powers, to the last bit. |
 | `fixed-step.ts` | nothing | How many sim steps a display frame runs, and the blend between the last two. |
+| `pacing.ts` | nothing | When a run wants a change, a surge or help: [pacing.md](pacing.md). |
 
 **Keep the engine out of the sim.** A test in the game that greps its sim folder for
 `Math.random`, `Date.now`, `performance.now`, `Math.sin(`, `Math.cos(`, `Math.atan2(`,

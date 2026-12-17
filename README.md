@@ -206,6 +206,8 @@ batch check and the Worker a game copies ([docs/stats.md](docs/stats.md)).
 `@ummgames/dev/playtest` is a simulated playtest: fictional players from weighted archetypes play
 a game's deterministic sim through its bot under a model of attention, plus probes for dead
 stretches and for run length with each verb turned off ([docs/playtest.md](docs/playtest.md)).
+`runtime/sim/pacing.ts` is a host that reads how a run feels and says when the game should bring a
+change, a surge or some help ([docs/pacing.md](docs/pacing.md)).
 
 ## For AI agents
 

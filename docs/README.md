@@ -31,6 +31,7 @@
 | Uploading the desktop build to Steam with SteamPipe | [steam.md](steam.md) | linked: `umm-dev steam upload` |
 | A world drawn curved over a flat sim: one bend rule in three.js, its uniforms, shadows, pointer picking | [bend.md](bend.md) | copied: `runtime/render/bend.ts` |
 | A documentary camera that films a living scene by itself: shot sequence, framing, fades, limits | [director.md](director.md) | copied: `runtime/director/` |
+| A host that reads how a run feels and calls for a change, a surge, help or a boost, after Left 4 Dead's director | [pacing.md](pacing.md) | copied: `runtime/sim/pacing.ts`, `runtime/dev/pace-hud.ts` |
 | Biome, TypeScript, Vitest, Playwright | [presets.md](presets.md) | linked: `@ummgames/dev/biome`, `/tsconfig`, `/vitest`, `/playwright` |
 | Loudness | [audio.md](audio.md) | linked: `umm-dev loudness`; `@ummgames/dev/audio` |
 | Voice: ElevenLabs takes, transcripts, cuts, bins; the page's voice player | [voice.md](voice.md) | linked: `@ummgames/dev/voice`; copied: `runtime/audio/voice.ts` |
