@@ -13,6 +13,9 @@ The kit owns everything that is the same in every game:
 
 The game owns its events and its sums.
 
+The same Worker and bucket can also keep recordings of whole runs, sent in pieces while they are
+played: see [tapes.md](tapes.md). The three `tape-*.ts` files in `runtime/stats/` are theirs.
+
 | Part | Where | How a game takes it |
 |---|---|---|
 | `runtime/stats/batch.ts` | The batch shape, its check, origins, keys | `umm-dev copy stats` |
@@ -226,6 +229,26 @@ For the game's report tool, run in node.
 | `median`, `tally`, `table` | Sums and a plain-text table |
 | `arrivalRows(sessions, { startedAt })` | The arrivals rows: `all loads`, `desktop`, `phone or tablet`, then one per build. Only sessions with a `boot` count. `startedAt(session)` is the game's rule: the `t` of its first move or run start, or null |
 | `formatArrivals(rows)` | The rows as a heading line and a table; `''` for none |
+| `hasRemote(remote)` | Whether rclone is on this machine and has the remote, by its name or `<name>:<bucket>`. False with no rclone |
+| `wranglerToken(cwd)` | wrangler's login token, from the wrangler in `<cwd>/node_modules`. Throws when there is none or it is not logged in |
+| `pullDaysApi({ account, token, bucket, cache, days })` | `pullDays` without rclone: lists each `<day>/` prefix through the Cloudflare API and writes every object the cache lacks to `<cache>/<key>`; returns the days the bucket had. Reads only |
+
+**With no rclone remote, pull through the API.** A report tool that should run on a machine
+without the remote checks `hasRemote` first:
+
+```js
+if (hasRemote(REMOTE)) pullDays({ remote: REMOTE, cache, days })
+else
+  await pullDaysApi({
+    account: process.env.CLOUDFLARE_ACCOUNT_ID,
+    token: wranglerToken(root),
+    bucket: 'my-game-stats',
+    cache,
+    days,
+  })
+```
+
+The account id comes from the environment, never from a tracked file.
 
 **An arrivals row** counts `loads`, how many started `hidden`, had no renderer (`noGl`), `drew`
 three seconds of frames, and of those how many ran under 20 (`slow`), 20 to 39 (`mid`) and 40 or

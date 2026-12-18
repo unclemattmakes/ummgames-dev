@@ -1247,6 +1247,12 @@ beacon sender (`client.ts`) and the Worker that keeps batches in R2 (`worker.ts`
 writes its events as a spec and keeps its own sums. Copy the folder (`umm-dev copy stats`). It
 has its own page: [stats.md](stats.md).
 
+The folder also holds session tapes, which use the same Worker and bucket: the shape of one piece
+of a run's recording, its check and the join (`tape-chunk.ts`), the page's uploader that cuts a
+run into pieces on a schedule (`tape-upload.ts`) and the Worker's handler for `POST /tape`
+(`tape-worker.ts`). A folder copy brings them along, and they do nothing until the game wires
+them. They have their own page: [tapes.md](tapes.md).
+
 ## `runtime/making-of/`
 
 A making-of site's toy host, its controls, a 2D canvas, what a page's script calls, and a base

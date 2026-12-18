@@ -82,6 +82,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev decisions` | Decision IDs from the date and a slug, so parallel sessions never clash; a check that the log and every citation agree | [decisions](docs/decisions.md) |
 | `umm-dev desktop` | `desktop check` drives a packaged desktop build and fails if the shell breaks: fullscreen keys, storage, saves, the window, Steam off | [desktop](docs/desktop.md) |
 | `umm-dev steam` | `steam upload` stages the packaged Windows build and uploads it with SteamPipe; `--dry-run` stops before steamcmd | [steam](docs/steam.md) |
+| `umm-dev tapes` | Session tapes, runs sent in pieces while they are played: a local sink that runs the game's stats Worker, pull the kept pieces, list the runs, join one into a tape | [tapes](docs/tapes.md) |
 | `umm-dev perf` | `perf top` sums a CPU profile's self time by function; `perf places` measures draw calls, frame time and stills in each of the game's places, one checkout against another | [perf](docs/perf.md) |
 | `umm-dev questions` | Retired 2026-12-03: lists what an old questions file still holds while a repo retires it | [questions](docs/answering.md) |
 
@@ -114,6 +115,7 @@ Each section's keys and defaults are in a "Config" table on its area's page:
 | `loudness` | `loudness` | [audio.md](docs/audio.md) |
 | `desktop` | `desktop check` | [desktop.md](docs/desktop.md) |
 | `steam` | `steam upload` | [steam.md](docs/steam.md) |
+| `tapes` | `tapes` | [tapes.md](docs/tapes.md) |
 
 The root is the nearest folder at or above the working directory that holds a `package.json`, so
 commands work from a subfolder or from a git worktree. A section merges over the defaults one
@@ -202,7 +204,9 @@ of each sound ([docs/sfx.md](docs/sfx.md)).
 `@ummgames/dev/stats` is a play stats report's shared half: day ranges, pulling a bucket's days
 with rclone, grouping kept batches into sessions, and the arrivals rows for page loads counted
 before their first input. `runtime/stats/` is the page's queue, the
-batch check and the Worker a game copies ([docs/stats.md](docs/stats.md)).
+batch check and the Worker a game copies ([docs/stats.md](docs/stats.md)). The same folder holds
+session tapes: a run's inputs sent in pieces while it is played and kept by the same Worker, so a
+run the player left can be played again ([docs/tapes.md](docs/tapes.md)).
 `@ummgames/dev/playtest` is a simulated playtest: fictional players from weighted archetypes play
 a game's deterministic sim through its bot under a model of attention, plus probes for dead
 stretches and for run length with each verb turned off ([docs/playtest.md](docs/playtest.md)).

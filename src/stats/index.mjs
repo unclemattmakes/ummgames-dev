@@ -1,7 +1,8 @@
 // @ts-check
 /**
  * `@ummgames/dev/stats`: the shared half of a game's play stats report. Days and ranges, pulling
- * a stats bucket's days with rclone, reading them back, and grouping kept batches into sessions.
+ * a stats bucket's days with rclone or the Cloudflare API, reading them back, and grouping kept
+ * batches into sessions.
  * The game's own sums (rooms, levels, deaths) stay in the game. See docs/stats.md.
  */
 import { execFileSync } from 'node:child_process'
@@ -297,4 +298,87 @@ export function formatArrivals(rows) {
       ]),
     ),
   ].join('\n')
+}
+
+/**
+ * @param {string} remote
+ * @param {(cmd: string, args: string[]) => string} [run]
+ * @returns {boolean}
+ */
+export function hasRemote(remote, run) {
+  const name = remote.split(':')[0]
+  if (!name) return false
+  try {
+    const names = (
+      run ??
+      ((cmd, args) =>
+        execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
+    )('rclone', ['listremotes'])
+    return names.split(/\r?\n/).includes(`${name}:`)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * @param {string} cwd
+ * @returns {string}
+ */
+export function wranglerToken(cwd) {
+  // wrangler's own script under this node: no shell, so it runs the same on Windows.
+  const bin = path.join(cwd, 'node_modules', 'wrangler', 'bin', 'wrangler.js')
+  if (!fs.existsSync(bin)) throw new Error(`no wrangler in ${cwd}: add it to the game`)
+  const out = execFileSync(process.execPath, [bin, 'auth', 'token', '--json'], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  const token = JSON.parse(out.slice(out.indexOf('{'))).token
+  if (!token) throw new Error('wrangler gave no token: run `pnpm exec wrangler login`')
+  return token
+}
+
+const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4'
+
+/**
+ * @param {{ account: string, token: string, bucket: string, cache: string,
+ *   days: readonly string[], fetch?: typeof fetch }} o
+ * @returns {Promise<string[]>}
+ */
+export async function pullDaysApi(o) {
+  const get = o.fetch ?? fetch
+  const base = `${CLOUDFLARE_API}/accounts/${o.account}/r2/buckets/${o.bucket}/objects`
+  const headers = { Authorization: `Bearer ${o.token}` }
+  /** @type {string[]} */
+  const had = []
+  for (const day of o.days) {
+    /** @type {string[]} */
+    const keys = []
+    /** @type {string | undefined} */
+    let cursor
+    do {
+      const q = new URLSearchParams({ prefix: `${day}/`, per_page: '1000' })
+      if (cursor) q.set('cursor', cursor)
+      const res = await get(`${base}?${q}`, { headers })
+      const page = /** @type {any} */ (await res.json())
+      if (!page.success)
+        throw new Error(
+          `listing ${day}: ${(page.errors ?? []).map((/** @type {any} */ e) => e.message).join('; ') || `HTTP ${res.status}`}`,
+        )
+      keys.push(...page.result.map((/** @type {{ key: string }} */ r) => r.key))
+      cursor = page.result_info?.is_truncated ? page.result_info.cursor : undefined
+    } while (cursor)
+    if (keys.length) had.push(day)
+    for (const key of keys) {
+      const file = path.join(o.cache, ...key.split('/'))
+      if (fs.existsSync(file)) continue
+      const res = await get(`${base}/${key.split('/').map(encodeURIComponent).join('/')}`, {
+        headers,
+      })
+      if (!res.ok) throw new Error(`fetching ${key}: HTTP ${res.status}`)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, await res.text())
+    }
+  }
+  return had
 }

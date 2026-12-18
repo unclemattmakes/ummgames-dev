@@ -5,6 +5,7 @@ import type { DesktopConfig } from './desktop/index.js'
 import type { GuardConfig } from './guard/config.js'
 import type { CaptureConfig, LoopConfig, StoreConfig } from './media/index.js'
 import type { RuntimeConfig, RuntimeSource } from './runtime/config.js'
+import type { TapesConfig } from './stats/config.js'
 import type { SteamConfig } from './steam/config.js'
 import type { PortalCheckConfig } from './testing/index.js'
 
@@ -22,6 +23,7 @@ export type {
   RuntimeSource,
   SteamConfig,
   StoreConfig,
+  TapesConfig,
   WorktreeConfig,
 }
 
@@ -55,6 +57,8 @@ export interface UmmDevConfig {
   decisions?: DecisionsConfig
   /** `umm-dev steam upload`. docs/steam.md */
   steam?: SteamConfig
+  /** `umm-dev tapes`. docs/tapes.md */
+  tapes?: TapesConfig
 }
 
 /**

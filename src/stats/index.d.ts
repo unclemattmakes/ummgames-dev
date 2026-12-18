@@ -1,6 +1,7 @@
 /**
  * `@ummgames/dev/stats`: the shared half of a game's play stats report. Days and ranges, pulling
- * a stats bucket's days with rclone, reading them back, and grouping kept batches into sessions.
+ * a stats bucket's days with rclone or the Cloudflare API, reading them back, and grouping kept
+ * batches into sessions.
  * The game's own sums stay in the game. See docs/stats.md.
  */
 
@@ -140,3 +141,36 @@ export declare function arrivalRows<B extends KeptBatch>(
 
 /** The rows as a heading line and a table; `''` for no rows. */
 export declare function formatArrivals(rows: readonly ArrivalRow[]): string
+
+/**
+ * Whether rclone is on this machine and has the remote configured. `remote` is a remote's name
+ * or `<remote name>:<bucket>`; only the name is looked up, in `rclone listremotes`. False when
+ * rclone is missing. `run` replaces the rclone call, for tests.
+ */
+export declare function hasRemote(
+  remote: string,
+  run?: (cmd: string, args: string[]) => string,
+): boolean
+
+/**
+ * wrangler's login token, for `pullDaysApi`. Runs the wrangler in `<cwd>/node_modules`, so pass
+ * the game's root. Throws when the game has no wrangler or wrangler is not logged in.
+ */
+export declare function wranglerToken(cwd: string): string
+
+/**
+ * `pullDays` without rclone: reads an R2 bucket through the Cloudflare API and writes nothing to
+ * it. Each of `days` is a key prefix (`2026-11-19`, or `tapes/2026-11-19`); every object under
+ * `<day>/` is written to `<cache>/<its key>`, unless that file is already there. Returns the days
+ * the bucket had. Throws when a listing or a fetch fails. `fetch` replaces the network, for tests.
+ */
+export declare function pullDaysApi(options: {
+  /** The Cloudflare account id. Read it from the environment, never from a tracked file. */
+  account: string
+  /** An API token that can read the bucket, such as `wranglerToken(root)`. */
+  token: string
+  bucket: string
+  cache: string
+  days: readonly string[]
+  fetch?: typeof fetch
+}): Promise<string[]>

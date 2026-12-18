@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.29.0 (2026-12-18)
+
+Session tapes: a run sent in pieces while it is played, so a run the player left can be played
+again.
+
+- **New: `runtime/stats/tape-chunk.ts`**, the shape of one piece. `parseChunk(raw, head)` rebuilds
+  a piece from known fields only, `chunkKey` names where it is kept
+  (`tapes/<UTC day>/<sid>/<run>-<seq>.json`), and `joinChunks` puts a run's pieces back together
+  in any order, stopping at the first one missing. A step is `width` bytes, 1 to 64. A choice is
+  2 to 8 whole numbers. A mark is `tick` plus up to eleven values the game names. How a run was
+  set up (`head`) is the game's own shape, checked by a function the game passes. It imports
+  nothing.
+- **New: `runtime/stats/tape-upload.ts`**, the page's uploader. `createTapeUploader` cuts the tape
+  being written `first` seconds into a run, then every `every` seconds, at the run's end, when
+  the page hides and when another run begins. It reads the game's tape writer through a
+  `TapeSource` adapter. A run whose piece would break a limit is dropped and never throws; `stop`
+  lets the game drop one itself.
+- **New: `runtime/stats/tape-worker.ts`**, `tapeWorker({ sites, head })`: the handler for
+  `POST /tape` in the game's stats Worker. It keeps the rebuilt piece, when and from which site,
+  and nothing else.
+- **New: `umm-dev tapes`**. `sink` runs the game's own stats Worker under node and keeps pieces
+  on this machine; `pull` copies the bucket's pieces (rclone, or the Cloudflare API with
+  wrangler's login); `list` prints the runs, how long each was played and how it ended; `get`
+  joins a run into one tape file. New config section `tapes` (`bucket`, `remote`, `worker`,
+  `chunk`, `cache`, `out`, `hz`). `list` and `get` load the game's copy of `tape-chunk.ts` as
+  TypeScript, which needs Node 22.18 or later.
+- **New in `@ummgames/dev/stats`:** `hasRemote`, `wranglerToken` and `pullDaysApi`, for a report
+  tool on a machine with no rclone remote. `pullDaysApi` reads a bucket's days through the
+  Cloudflare API.
+- **New: docs/tapes.md**, with the wiring, the formats, how a game plays a tape back, and the
+  privacy rule: a tape holds inputs and settings only, and a game says so on its privacy page
+  before it sends any.
+- **To take it:** nothing changes for a game that does not want it. A game that does copies the
+  three files (`umm-dev copy stats/tape-chunk.ts`, `stats/tape-upload.ts`,
+  `stats/tape-worker.ts`), writes a `TapeSource` adapter over its tape writer, routes `/tape` in
+  its stats Worker, adds the `tapes` config section, a paragraph on its privacy page and a
+  lifecycle rule for the bucket's `tapes/` prefix: docs/tapes.md, "Quick start". A game with its
+  own earlier tapes code must move page and Worker together: a piece is now version 2, with
+  `width` in place of a co-op flag, a free-form mark, and `head` in place of a seed and settings,
+  and a version 2 Worker refuses version 1 pieces.
+
 ## 0.28.0 (2026-12-17)
 
 Pacing: a host that reads how a run feels, after the director in Left 4 Dead.

@@ -37,6 +37,7 @@
 | Voice: ElevenLabs takes, transcripts, cuts, bins; the page's voice player | [voice.md](voice.md) | linked: `@ummgames/dev/voice`; copied: `runtime/audio/voice.ts` |
 | Generated sound effects and music: takes from a prompt table, checks, slices, pitch, loops baked on the beat; the page's sample player | [sfx.md](sfx.md) | linked: `@ummgames/dev/sfx`; copied: `runtime/audio/samples.ts` |
 | Play stats: events from the page to a Worker and R2, and the report's days and sessions | [stats.md](stats.md) | copied: `runtime/stats/`; linked: `@ummgames/dev/stats` |
+| Session tapes: a run sent in pieces while it is played, kept by the stats Worker, so a run the player left can be played again | [tapes.md](tapes.md) | copied: `runtime/stats/tape-chunk.ts`, `tape-upload.ts`, `tape-worker.ts`; linked: `umm-dev tapes` |
 | A simulated playtest: fictional players through a game's real sim and bot; dead stretches and verb ablation | [playtest.md](playtest.md) | linked: `@ummgames/dev/playtest` |
 | GLB optimizing, meshopt decoding | [gltf.md](gltf.md) | linked: `umm-dev gltf`; `@ummgames/dev/gltf` |
 
