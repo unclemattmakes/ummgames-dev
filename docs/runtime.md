@@ -3,7 +3,7 @@
 Code that ships inside a game's build lives in `runtime/`, as TypeScript: the perf HUD, the dev
 command bar, the gamepad profiles and stick shaping, the loading splash, the pure core of a
 procedural music sequencer and its instruments, a sim's seeded random numbers, deterministic math
-and fixed step, a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, the security headers a site Worker sends, a web portal's SDK adapter, and an Electron shell for Steam. It is
+and fixed step, a social kernel (trust, closeness and gossip between agents), a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, the security headers a site Worker sends, a web portal's SDK adapter, and an Electron shell for Steam. It is
 **copied**, not linked. `umm-dev copy` writes a file into the game with a header on line 1, and from then on
 the copy is the game's to change. `umm-dev drift` reports how far each copy has moved from the
 version it came from, and how far the installed version has moved since. Reach for it when a game
@@ -988,6 +988,7 @@ imports another.
 | `det.ts` | nothing | Trig, `exp`, `ln` and powers, to the last bit. |
 | `fixed-step.ts` | nothing | How many sim steps a display frame runs, and the blend between the last two. |
 | `pacing.ts` | nothing | When a run wants a change, a surge or help: [pacing.md](pacing.md). |
+| `social.ts` | nothing | What each agent makes of each other, and how an opinion spreads. |
 
 **Keep the engine out of the sim.** A test in the game that greps its sim folder for
 `Math.random`, `Date.now`, `performance.now`, `Math.sin(`, `Math.cos(`, `Math.atan2(`,
@@ -1142,6 +1143,117 @@ the time carried over, and `stepSeconds` reads the step length back.
 | `stepSeconds` | `SIM_DT` | Seconds per sim step. |
 | `maxStepsPerFrame` | `8` | Most steps in one frame. Past it the backlog is dropped, not carried, and `dropped` is true. |
 | `maxFrameSeconds` | `0.25` | Longest frame counted. A longer one (a tab switch, a breakpoint) is clamped to it, and `dropped` is true. |
+
+### `social.ts`
+
+**Exports:** `getOrCreateSocialEdge(graph, from, to, day)`, `edgeOf(graph, from, to)`,
+`socialEdgeKey(from, to)`, `applyDailyCappedAffinity(edge, day, rawDelta, cap?)`,
+`rewriteInteractionEdge(graph, from, to, day, deltas, tuning?)`,
+`rewriteColocationAndGossip(graph, here, day, rng, social, tuning?)`,
+`relaxAndPruneSocialGraph(graph, alive, day, tuning?, keep?)`, `getGraphStats(graph, tuning?)`,
+`traceCausalChain(log, id, maxDepth?)`, `SOCIAL_DEFAULTS`, and the types `SocialEdge`,
+`SocialGraph`, `SocialTuning`, `TriangleGossipPropagation`, `Caused`.
+
+A social kernel: one directed graph of what each agent makes of each other, and a few small local
+rules that change it. Nothing is scripted. Two agents change their opinion of each other only by
+sharing a place or by what one does to the other, and an opinion travels only from someone who
+holds it to someone standing beside them. A town's view of one of its own comes out of that: wrong
+one neighbour, and the others hear of it over the next days from whoever was told.
+
+**An agent is an id.** The kernel knows nothing else about anyone, so the player can be one node
+like any other. An id must not contain `>`: the edge from `a` to `b` is kept under `a>b`.
+
+**An edge** is what `from` has toward `to`:
+
+| Field | Range | What it is |
+|---|---|---|
+| `trust` | -100 to 100, whole | Whether they count on them. |
+| `affinity` | 0 to 100, whole | How close they feel. It grows at most `affinityCap` a day; a loss is not capped. |
+| `debt` | whole | Favours. Above zero, `to` owes `from`. The edge back always holds the negative. |
+| `met` | a day | The day they last met, or last heard of them. Settling counts from it. |
+| `gainDay`, `gained` | | The day closeness was last gained and how much that day, for the cap. |
+
+```ts
+import { mulberry32 } from './sim/rng'
+import {
+  relaxAndPruneSocialGraph,
+  rewriteColocationAndGossip,
+  rewriteInteractionEdge,
+  SOCIAL_DEFAULTS,
+  type SocialGraph,
+} from './sim/social'
+
+const graph: SocialGraph = {} // plain data: keep it in the save
+const rng = mulberry32(seed)
+
+// The player did ana a favour. It moves what ana makes of the player.
+rewriteInteractionEdge(graph, 'ana', 'player', day, { trust: 8, affinity: 2 })
+
+// Each stretch of the day, once for each place, with the ids of who is there.
+for (const place of places) {
+  const told = rewriteColocationAndGossip(graph, idsAt(place), day, rng, place.social)
+  for (const t of told) log(`${t.from} told ${t.to} about ${t.about}: ${t.deltaTrust}`)
+}
+
+// Each night. Nobody's good opinion of the player fades from absence.
+relaxAndPruneSocialGraph(graph, new Set(everyone), day, SOCIAL_DEFAULTS, new Set(['player']))
+```
+
+| Function | What it does |
+|---|---|
+| `rewriteInteractionEdge` | One thing `to` did, as `from` sees it. `deltas.trust` and `deltas.affinity` move the edge from `from` to `to`; `deltas.debtDelta` is written on both edges, so the pair sums to zero. Each is rounded to a whole number. `from === to` does nothing. |
+| `rewriteColocationAndGossip` | Everyone at one place for one stretch of the day. It draws `min(4, floor(1.5 * n))` pairs from the `n` there, and a pair drawn twice meets once. Each of a pair gains `socialTrust` or `meetTrust` and a little closeness, unless either is at `shunAt` or under. Then the first of the pair may tell the second their strongest opinion of a third, who need not be there. It returns what was told. |
+| `relaxAndPruneSocialGraph` | The night's settling. Edges to or from an id not in `alive` are dropped. An opinion of someone not met for `idleDays` drifts toward nothing: a good one by `fadeIdle`, a bad one by `healIdle`. A good opinion of an id in `keep` never fades; a bad one still heals. An edge with nothing on it is dropped after 5 idle days. |
+| `applyDailyCappedAffinity` | Adds closeness to one edge under the daily cap, and returns what was applied. The two rewrites call it. |
+| `getGraphStats` | `{ edges, warm, sore, averageTrust }`: edges at `friendAt` or over, and at `soreAt` or under. |
+| `traceCausalChain` | What led to an event, nearest first: breadth first back through each event's `causes`, each event once, to `maxDepth` steps (5). The log is the game's own; an event needs only `id` and `causes`. A cause that has left the log is skipped. |
+
+**The telling.** The teller passes on the opinion they hold most strongly, either way, of anyone
+but the hearer, and only one at `gossipFloor` or over. The hearer moves by `gossipShare` of it,
+rounded once and held to `gossipMax`, and only while their own view is short of 0.7 of the
+teller's. So a strong opinion spreads and then stops: nobody is argued past what the teller
+thinks. Someone whose trust in the hearer is under -15 tells them nothing.
+
+| `SocialTuning` | Default | What it does |
+|---|---|---|
+| `affinityCap` | `3` | The most closeness one edge gains in a day. |
+| `socialTrust` | `3` | Trust each of a pair gains from sharing a social place. |
+| `meetTrust` | `1` | Trust each of a pair gains from sharing any other place. |
+| `shunAt` | `-30` | Trust at or under which a pair avoid each other: sharing a place then warms neither. |
+| `gossipSocial` | `0.55` | The chance one of a pair passes an opinion on at a social place. |
+| `gossipChance` | `0.25` | The same chance at any other place. |
+| `gossipFloor` | `22` | How strong an opinion is, either way, before it is told. |
+| `gossipShare` | `0.175` | The share of the teller's opinion the hearer takes. |
+| `gossipMax` | `14` | The most one telling moves the hearer. |
+| `idleDays` | `2` | Days apart before an opinion starts to settle. |
+| `fadeIdle` | `1` | Good opinion lost for each night past `idleDays`. |
+| `healIdle` | `2` | Bad opinion healed for each night past `idleDays`. |
+| `friendAt` | `35` | Trust at or over which `getGraphStats` counts an edge as warm. |
+| `soreAt` | `-30` | Trust at or under which `getGraphStats` counts an edge as sore. |
+
+Every `tuning` argument defaults to `SOCIAL_DEFAULTS`. A game with its own tuning table passes
+that instead: any object with these fourteen numbers fits, whatever else it holds.
+
+**It is pure, and replays.** It imports nothing, reads no clock and draws only from the `rng` the
+caller passes. For each pair it draws, in order: two numbers to pick the pair, one for the
+closeness gained (only when neither shuns the other and both trust at -10 or over), and one for
+the telling (only when the teller's trust is -15 or over). A pair drawn twice is skipped after its
+two draws. Give it a stream of its own (`hashSeed(seed, day)` in `rng.ts`) if the rest of the sim
+must not shift when a place gains a person. Ties between equally strong opinions go to the edge
+written first, so a graph loaded from a save must keep its key order; `JSON.stringify` and
+`JSON.parse` do.
+
+**Adopting it over a game's own copy.** Four things to check before a `--force`:
+- **A copy that takes agent objects** passes their ids instead, and reads anything else about them
+  (who is single, who is away) in its own code before or after the call.
+- **A copy that lets closeness grow between some pairs only** has no such gate here: every pair
+  that meets and is not sore warms. Keep the gate by passing only those who may warm, or change
+  the copy below its header and let drift report it.
+- **A copy that rounds the share twice** (a rounded 0.35 of the opinion, then a rounded half of
+  that) moves the hearer 6 where this moves 5, at a trust of 30. Replays recorded against it
+  change.
+- **A copy with other field names or another key** (`fromId`, `toId`, `lastMetDay`, a key of
+  `a->b`) needs its saves carried over: rename the fields and re-key the graph on load.
 
 ## `runtime/worker/`
 

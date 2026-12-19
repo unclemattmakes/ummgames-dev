@@ -23,7 +23,7 @@
 | Repo guards and git hooks | [guard.md](guard.md) | linked: `umm-dev guard` |
 | Decision IDs parallel sessions cannot both take, and a check of the log and its citations | [decisions.md](decisions.md) | linked: `umm-dev decisions` |
 | Answering agents' questions files (retired 2026-12-03), and the answers file they read back | [answering.md](answering.md) | linked: `umm-dev questions` |
-| Runtime copies and drift; the dev palette, splash, pad profiles, music sequencer core | [runtime.md](runtime.md) | copied: `umm-dev copy`, `drift`; `runtime/` |
+| Runtime copies and drift; the dev palette, splash, pad profiles, music sequencer core, a sim's random numbers, math, fixed step and social kernel | [runtime.md](runtime.md) | copied: `umm-dev copy`, `drift`; `runtime/` |
 | Leaderboard servers on a Worker and D1: rate limits, blocks, admin routes; a D1 test shim | [board.md](board.md) | copied: `runtime/board/`; linked: `createD1` in `@ummgames/dev/testing` |
 | A making-of site: pages, toys, numbers and code quoted from the source | [making-of.md](making-of.md) | linked: `umm-dev making-of`, `@ummgames/dev/making-of`, `createImportGraph` in `@ummgames/dev/testing`; copied: `runtime/making-of/` |
 | Perf probes: frame times on a throttled phone, cold loads, CPU profiles; draw calls, frame time and stills by place, one checkout against another; fewer draw calls | [perf.md](perf.md) | linked: `perfConfig` in `@ummgames/dev/playwright`, `measureFrames` and friends in `@ummgames/dev/testing`, `umm-dev perf`, `@ummgames/dev/perf`; copied: `runtime/dev/perf-handle.ts`, `runtime/render/bake.ts`, `runtime/render/merge.ts` |

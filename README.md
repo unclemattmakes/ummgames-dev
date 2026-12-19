@@ -51,7 +51,7 @@ public, so installing needs no credentials.
 - **Copied runtime code.** Code that ships inside a game lives in `runtime/`: the splash, the dev
   palette and perf HUD, three.js draw-call merging, the gamepad profiles and stick shaping, the pure core of a procedural music
   sequencer (pitch, form, conductor, step clock) and its instruments, a sim's seeded random
-  numbers, deterministic math and fixed step, a site Worker's security headers, the core of a
+  numbers, deterministic math and fixed step, a social kernel, a site Worker's security headers, the core of a
   leaderboard server ([docs/board.md](docs/board.md)), a web portal's SDK adapter
   ([docs/portal.md](docs/portal.md)), an Electron shell for Steam, with optional Steamworks ([docs/desktop.md](docs/desktop.md)).
   - `umm-dev copy <path>` writes one of those files into the game. Line 1 is a header naming this
@@ -212,6 +212,9 @@ a game's deterministic sim through its bot under a model of attention, plus prob
 stretches and for run length with each verb turned off ([docs/playtest.md](docs/playtest.md)).
 `runtime/sim/pacing.ts` is a host that reads how a run feels and says when the game should bring a
 change, a surge or some help ([docs/pacing.md](docs/pacing.md)).
+`runtime/sim/social.ts` is a social kernel: trust, closeness and favours between agents on one
+graph, changed only by sharing a place and by what one does to another, with opinions passed on
+between those who meet ([docs/runtime.md](docs/runtime.md#socialts)).
 
 ## For AI agents
 

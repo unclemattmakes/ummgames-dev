@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.30.0 (2026-12-18)
+
+A social kernel: what each agent in a sim makes of each other, and how an opinion spreads.
+
+- **New: `runtime/sim/social.ts`**. One directed graph of trust, closeness and favours between
+  agents, and the rules that change it. `rewriteInteractionEdge` writes what one did to another.
+  `rewriteColocationAndGossip` takes everyone at one place: pairs warm to each other, and one may
+  tell the other their strongest opinion of a third. `relaxAndPruneSocialGraph` settles old
+  opinions each night, a bad one faster than a good one, and takes a `keep` set of ids whose good
+  standing never fades from absence. `applyDailyCappedAffinity` holds closeness to a few points a
+  day. `getGraphStats` counts the warm and the sore. `traceCausalChain` walks back through a log
+  of causes. An agent is an id. The fourteen numbers that set the feel are `SocialTuning`, with
+  `SOCIAL_DEFAULTS`. It imports nothing, draws only from the `rng` passed in, and the graph is
+  plain data for a save.
+- **Docs:** a `social.ts` section in docs/runtime.md, with the tuning table, the order of its
+  draws, and what to check when a game adopts it over a copy of its own.
+- **To take it:** nothing changes for a game that does not want it. A game that does runs
+  `umm-dev copy sim/social.ts`. A game that already has its own copy names it with `--to` and
+  `--force`, after reading docs/runtime.md, "Adopting it over a game's own copy": field names,
+  the edge key and one rounding may differ from an older copy.
+
 ## 0.29.0 (2026-12-18)
 
 Session tapes: a run sent in pieces while it is played, so a run the player left can be played
