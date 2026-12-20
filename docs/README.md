@@ -40,6 +40,7 @@
 | Session tapes: a run sent in pieces while it is played, kept by the stats Worker, so a run the player left can be played again | [tapes.md](tapes.md) | copied: `runtime/stats/tape-chunk.ts`, `tape-upload.ts`, `tape-worker.ts`; linked: `umm-dev tapes` |
 | A simulated playtest: fictional players through a game's real sim and bot; dead stretches and verb ablation | [playtest.md](playtest.md) | linked: `@ummgames/dev/playtest` |
 | GLB optimizing, meshopt decoding | [gltf.md](gltf.md) | linked: `umm-dev gltf`; `@ummgames/dev/gltf` |
+| Art built by a script in headless Blender, with a run that fails unless the script reports a build | [blender.md](blender.md) | linked: `umm-dev blender` |
 
 **Linked** code runs from `node_modules` and never ships in a game's build; nobody edits it in the
 game. **Copied** code ships inside the game, so it is copied in with a header and owned by the

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.31.0 (2026-12-20)
+
+The headless Blender runner, so no game keeps a copy.
+
+- **New: `umm-dev blender <script.py> [args...]`**. Runs one Python script in headless Blender
+  with the factory settings, from the game's root. A script reports what it made on `BUILT` and
+  `RENDER` lines, and table rows on `TABLE` lines. The run fails, with all of Blender's output,
+  when Blender exits non-zero, when the output holds a Python traceback, or when no `BUILT` or
+  `RENDER` line was printed. Blender exits 0 after a script error, so the exit code alone proves
+  nothing. `BLENDER_EXE` names another Blender.
+- **Why:** ten games carried this as `tools/blender/run.mjs`, in several versions. Some printed
+  `TABLE` rows and some did not. This is the newest of them, unchanged in what it runs.
+- **Docs:** [docs/blender.md](docs/blender.md).
+- **To take it:** in the game's `package.json`, set `"blender": "umm-dev blender"`, delete
+  `tools/blender/run.mjs`, and change any mention of `node tools/blender/run.mjs` to
+  `pnpm blender`. Script paths and the lines a script prints are the same.
+
 ## 0.30.0 (2026-12-18)
 
 A social kernel: what each agent in a sim makes of each other, and how an opinion spreads.
