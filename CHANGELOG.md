@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.32.0 (2026-12-22)
+## 0.33.0 (2026-12-22)
 
 A 16-bit console game's UI: one pixel size, two drawn faces, and the finishes, so no game keeps a
 drifting copy.
@@ -33,6 +33,22 @@ drifting copy.
 - **Docs:** [docs/pixel-ui.md](docs/pixel-ui.md).
 - **To take it:** nothing changes for a game that does not want it. A game with its own copies
   follows docs/pixel-ui.md, "Moving a game off its own copies".
+
+## 0.32.0 (2026-12-22)
+
+The GPU lease no longer waits on a dead run whose pid Windows gave to another program.
+
+- **Fixed: a dead ticket that looked alive.** `umm-dev gpu` judged a queue ticket, and the holder,
+  by its pid alone. Windows reuses pids, so a killed waiter's ticket could stand at the head of the
+  line under a stranger's pid: the lease was free, and every session behind it waited until the
+  ticket was six hours old. Tickets and the holder file now carry a `started` line, when their
+  process started, and a pid held by a process created after that counts as gone.
+- **Mixed versions share the lease as before.** The new line comes last, and older versions and
+  bash scripts ignore it. A ticket without it is judged by the second it was filed in, so a newer
+  waiter, or one `umm-dev gpu status`, clears an older version's dead ticket too.
+- **`gpu status --json`** gains `runnerGone`, and `started` and `childStarted` on the holder.
+- **Docs:** [docs/agent.md](docs/agent.md), "The queue and stale locks".
+- **To take it:** nothing to change in a game.
 
 ## 0.31.0 (2026-12-20)
 
