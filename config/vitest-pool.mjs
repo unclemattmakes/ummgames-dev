@@ -86,7 +86,7 @@ export default async function setup(project) {
       asked,
       onWait: (s) =>
         say(
-          `all ${s.slots} workers are in use. Starting within ${s.waitSeconds}s, with one worker if none is free by then.`,
+          `${s.used} of ${s.slots} workers are in use. Waiting up to ${s.waitSeconds}s for two, then starting with what is free.`,
         ),
     })
     process.env[INSIDE] = String(process.pid)

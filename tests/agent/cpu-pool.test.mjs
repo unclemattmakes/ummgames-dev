@@ -43,12 +43,20 @@ describe('grant', () => {
     expect(g({})).toBe(4)
     expect(g({ asked: 2 })).toBe(2)
     expect(g({ used: 5 })).toBe(3)
-    expect(g({ used: 7 })).toBe(1)
+    expect(g({ used: 6 })).toBe(2)
   })
 
-  it('says wait only when every slot is taken', () => {
+  it('holds out for two workers, unless one is all it asks for or may have', () => {
+    expect(g({ used: 7 })).toBe(0)
     expect(g({ used: 8 })).toBe(0)
-    expect(g({ used: 9 })).toBe(0)
+    expect(g({ used: 7, asked: 1 })).toBe(1)
+    expect(g({ used: 7, settings: { ...s, share: 1 } })).toBe(1)
+  })
+
+  it('takes what there is once it is late, and one worker when there is nothing', () => {
+    expect(g({ used: 7, late: true })).toBe(1)
+    expect(g({ used: 9, late: true })).toBe(1)
+    expect(g({ used: 0, late: true })).toBe(4)
   })
 
   it('runs narrower when memory is short, and never waits for it', () => {
@@ -100,6 +108,15 @@ describe('CpuPool', () => {
     expect(got).toMatchObject({ workers: 1, used: 5 })
     expect(got.waitedMs).toBeGreaterThanOrEqual(200)
     expect(told).toBe(1)
+    got.release()
+  })
+
+  it('waits for a suite that is about to finish, rather than start on its last slot', async () => {
+    settings({ slots: 4, share: 2, waitSeconds: 30 })
+    const other = entry(process.ppid, 3)
+    setTimeout(() => fs.rmSync(other), 150)
+    const got = await new CpuPool(dir, PLENTY).take({ name: 'soon', asked: 11, pollMs: 20 })
+    expect(got).toMatchObject({ workers: 2, used: 2 })
     got.release()
   })
 
