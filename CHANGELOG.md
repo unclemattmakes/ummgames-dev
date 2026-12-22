@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+The GPU lease no longer waits on a dead run whose pid Windows gave to another program.
+
+- **Fixed: a dead ticket that looked alive.** `umm-dev gpu` judged a queue ticket, and the holder,
+  by its pid alone. Windows reuses pids, so a killed waiter's ticket could stand at the head of the
+  line under a stranger's pid: the lease was free, and every session behind it waited until the
+  ticket was six hours old. Tickets and the holder file now carry a `started` line, when their
+  process started, and a pid held by a process created after that counts as gone.
+- **Mixed versions share the lease as before.** The new line comes last, and older versions and
+  bash scripts ignore it. A ticket without it is judged by the second it was filed in, so a newer
+  waiter, or one `umm-dev gpu status`, clears an older version's dead ticket too.
+- **`gpu status --json`** gains `runnerGone`, and `started` and `childStarted` on the holder.
+- **Docs:** [docs/agent.md](docs/agent.md), "The queue and stale locks".
+- **To take it:** nothing to change in a game.
+
 ## 0.31.0 (2026-12-20)
 
 The headless Blender runner, so no game keeps a copy.

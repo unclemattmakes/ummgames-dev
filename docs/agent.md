@@ -421,13 +421,14 @@ refusals and checks in `remove`. They are what makes removal safe.
 | 3 | Minutes booked |
 | 4 | A pid a shell can check with `kill -0`: the bridge's MSYS pid on Windows, else (or with no bridge) the `umm-dev` process |
 | 5 | `umm-dev/1 <node pid> <command pid, or - before it starts> <token>` |
+| 6 | `started <epoch ms>`: when that node process started |
 
-Older scripts read lines 1 to 4 and write no line 5. The token is how a run knows the lease is
-still its own when it releases.
+Older scripts read lines 1 to 4 and write no line 5 or 6. Versions of this kit before 0.32.0 write
+no line 6, and ignore it. The token is how a run knows the lease is still its own when it releases.
 
 **A ticket** is `gpu.queue/<16 digits of epoch microseconds>-<node pid>`, written to a dot-name
-and renamed, holding the name, a shell-checkable pid, epoch seconds filed, and
-`umm-dev/1 <node pid>`. Only names starting with a digit are tickets.
+and renamed, holding the name, a shell-checkable pid, epoch seconds filed, `umm-dev/1 <node pid>`,
+and `started <epoch ms>` as in the holder file. Only names starting with a digit are tickets.
 
 **The log** is one line per event, `YYYY-MM-DD HH:MM:SS <EVENT> ...` in local time:
 
@@ -459,12 +460,30 @@ merges those files the ordinary way.
 ### The queue and stale locks
 
 - **Order.** Every waiter files a ticket, and only the oldest live ticket may take the lock, so
-  the order is the order of asking. A ticket whose process is gone, or older than six hours, is
-  swept by the next reader.
+  the order is the order of asking. A dead ticket (below), or one older than six hours, is swept
+  by the next reader.
+- **How a dead ticket is found.** First by its pid: no process has it, so the waiter is gone. A
+  pid that lives is not proof on Windows, which gives a dead process's pid to the next program
+  that starts. Such a ticket would stand at the head of the line with the lease free and every
+  waiter behind it stuck. So a reader also asks Windows when the process with that pid was
+  created. One created after the ticket's `started` time (with 2 s to spare) is a stranger, since
+  a pid is only given away once its process is dead, and the ticket is swept. The holder's
+  two pids are judged the same way, the command's by the time in line 2, which is written just
+  after the command starts.
+- **When it asks.** The question takes about a second of PowerShell, so a waiter asks only after
+  `gpu.staleGraceSeconds` stuck behind the same entry: the holder, for the head of the queue; the
+  head's ticket, for the rest, while the lease is free or its holder is past its booking. It asks
+  again at most once a minute. `gpu status` and `gpu wait` ask about every entry. No answer
+  counts as alive.
+- **Entries from older versions.** A ticket or holder with no `started` line is judged by the
+  second it was written in: its process had started by then. A bash script's entry has only an
+  MSYS pid, and is judged by that pid alone, as is every entry on Linux and macOS, where pids
+  come round slowly. An older version still trusts the pid alone, but any newer one waiting, or
+  one `gpu status`, sweeps the ticket for everybody.
 - **Stale.** A lock is stale only when every process its holder names is provably gone (the
-  `umm-dev` process and the command it ran). The head of the queue then reclaims it, after
-  `gpu.staleGraceSeconds` with the holder file unchanged, and logs `RECLAIM`. Nothing reclaims
-  while nobody waits: the next `run` does it.
+  `umm-dev` process and the command it ran): its pid is dead, or a stranger has it. The head of
+  the queue then reclaims it, after `gpu.staleGraceSeconds` with the holder file unchanged, and
+  logs `RECLAIM`. Nothing reclaims while nobody waits: the next `run` does it.
 - **Never reclaimed.** A holder that names no process this machine can check (an older script's
   `acquire`, or a bash pid on Windows without the bridge) is left alone. A waiter says who holds
   it, and a person releases it with `umm-dev gpu release <name>`.
@@ -551,6 +570,7 @@ released by name.
 | `HELD by '<name>'`, no process to check, never reclaimed; or `(the holder's pid N cannot be checked from here)` | An older script's `acquire`, or a bash holder on Windows without the bridge | Check that its run is really gone, then `umm-dev gpu release <name>` |
 | `(umm-dev process gone; its command pid N still runs)` | The runner was killed but the command lives on, and holds the lease until it ends | Let it end, or stop that process if you started it |
 | A queue line `(pid N, pid not checkable here)` that never moves | A bash ticket on Windows with no bridge: it counts as live for six hours | Check Git for Windows is installed and `UMM_DEV_BASH` is not `none` |
+| `waiting, place N in the queue: the lease is free, the line ahead goes first` repeats for more than a minute | The ticket ahead belongs to a killed run whose pid Windows gave to another program, and every waiter runs a version before 0.32.0 | Run `umm-dev gpu status` from a checkout with the newest kit: it sweeps the ticket. Update the kit in the waiting repos |
 | `GPU LEASE: gave up after N minutes. Tell whoever runs the fleet; do not run on the GPU.` (exit 2) | The wait limit passed | Do not run the command without the lease. Report it |
 | `GPU LEASE: '<name>' no longer held the lease at the end (released by hand?).` | Someone ran `gpu release` during the run | Treat the run's GPU results as suspect, and run again |
 | Old scripts and `umm-dev gpu` run at the same time | They use different lease folders | Set `GPU_LEASE_DIR` machine-wide (see "Moving from older per-repository lease scripts") |

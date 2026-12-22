@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { acquire, Lease, leaseDir, parseHolder, parseTicket } from '../../src/agent/lease.mjs'
 import { findBash } from '../../src/agent/msys.mjs'
 import { pidAlive } from '../../src/agent/proc.mjs'
+import { createdTimes, parseWmiDate, SELF_STARTED } from '../../src/agent/started.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BIN = path.join(ROOT, 'bin/umm-dev.mjs')
@@ -116,6 +117,28 @@ describe('lease format', () => {
     expect(t).toMatchObject({ who: 'w', pid: 4242, born: 1700000000, node: { pid: 99 } })
   })
 
+  it('reads when a process started, and falls back to the second an older entry was written', () => {
+    const t = parseTicket(
+      '1-1',
+      'f',
+      'started 7\n42\n1700000000\numm-dev/1 99\nstarted 1699999000123\n',
+    )
+    expect(t).toMatchObject({ who: 'started 7', node: { pid: 99 }, started: 1699999000123 })
+    expect(parseTicket('1-1', 'f', 'w\n42\n1700000000\numm-dev/1 99\n').started).toBe(1700000001000)
+    const h = parseHolder('a\n1700000000\n25\n42\numm-dev/1 99 100 abc\nstarted 1699999000123\n')
+    expect(h).toMatchObject({ started: 1699999000123, childStarted: 1700000001000 })
+    expect(h.node).toEqual({ pid: 99, child: 100, token: 'abc' })
+    expect(parseHolder('a\n1700000000\n25\n42\numm-dev/1 99 100 abc\n').started).toBe(1700000001000)
+    // No time at all to judge by: nothing to hold against the process with that pid.
+    expect(parseTicket('1-1', 'f', 'w\n42\n\numm-dev/1 99\n').started).toBe(null)
+  })
+
+  it('reads a WMI date with its own offset from UTC', () => {
+    expect(parseWmiDate('20260101100000.123456-480')).toBe(Date.UTC(2026, 0, 1, 18, 0, 0, 123))
+    expect(parseWmiDate('20260101100000.000000+060')).toBe(Date.UTC(2026, 0, 1, 9))
+    expect(parseWmiDate('')).toBe(null)
+  })
+
   it('orders microsecond and nanosecond ticket names by time', () => {
     const names = ['1761300000123457-9', '1761300000123456789-1', '1761300000000001-5']
     expect(names.sort()).toEqual([
@@ -172,6 +195,99 @@ describe.runIf(WIN)('lease files on Windows', { timeout: 15_000 }, () => {
     } finally {
       mkdir.mockRestore()
     }
+  })
+})
+
+// This test's own process plays the stranger: its pid lives, and an entry whose process started
+// an hour before it cannot be its own.
+describe.runIf(WIN)('a pid Windows gave to another program', { timeout: 60_000 }, () => {
+  const HOUR = 3_600_000
+  const now = () => Math.floor(Date.now() / 1000)
+  /** @param {string} lease @param {string} name @param {string} body */
+  const putTicket = (lease, name, body) => {
+    fs.mkdirSync(path.join(lease, 'gpu.queue'), { recursive: true })
+    fs.writeFileSync(path.join(lease, 'gpu.queue', name), body)
+  }
+  /** @param {string} lease @param {string} body */
+  const putHolder = (lease, body) => {
+    fs.mkdirSync(path.join(lease, 'gpu.lock'), { recursive: true })
+    fs.writeFileSync(path.join(lease, 'gpu.lock', 'holder'), body)
+  }
+  /** @param {Lease} L @param {string} name */
+  const take = (L, name) =>
+    acquire(L, {
+      name,
+      minutes: 5,
+      waitLimitMs: 40_000,
+      pollMs: 50,
+      staleGraceMs: 200,
+      say: () => {},
+    })
+  /** @param {string} lease */
+  const logOf = (lease) => fs.readFileSync(path.join(lease, 'gpu-lease.log'), 'utf8')
+
+  it('asks Windows when a process started, close after which it noted its own start', async () => {
+    const at = (await createdTimes([process.pid, deadPid()])).get(process.pid) ?? 0
+    expect(at).toBeLessThanOrEqual(SELF_STARTED + 50)
+    expect(SELF_STARTED - at).toBeLessThan(30_000)
+  })
+
+  it('sweeps a ticket whose pid lives but whose start time differs, and takes the free lease', async () => {
+    const g = setup()
+    const me = process.pid
+    putTicket(
+      g.lease,
+      '1-1',
+      `ghost\n${me}\n${now()}\numm-dev/1 ${me}\nstarted ${SELF_STARTED - HOUR}\n`,
+    )
+    const got = await take(new Lease(g.lease, null), 'next')
+    expect(got.ok).toBe(true)
+    expect(logOf(g.lease)).toContain("SWEEP stale ticket 'ghost'")
+  })
+
+  it("sweeps an older version's ticket filed before the process with its pid existed", async () => {
+    const g = setup()
+    const filed = Math.floor((SELF_STARTED - HOUR) / 1000)
+    putTicket(g.lease, '1-1', `ghost\n1\n${filed}\numm-dev/1 ${process.pid}\n`)
+    const s = await new Lease(g.lease, null).status()
+    expect(s.queue).toEqual([])
+    expect(logOf(g.lease)).toContain("SWEEP stale ticket 'ghost'")
+  })
+
+  it('keeps live tickets, with a start time or from an older version, and one it cannot judge', async () => {
+    const g = setup()
+    const me = process.pid
+    putTicket(g.lease, '1-1', `new\n${me}\n${now()}\numm-dev/1 ${me}\nstarted ${SELF_STARTED}\n`)
+    putTicket(g.lease, '2-1', `old\n${me}\n${now()}\numm-dev/1 ${me}\n`)
+    putTicket(g.lease, '3-1', `timeless\n${me}\n\numm-dev/1 ${me}\n`)
+    const L = new Lease(g.lease, null)
+    const s = await L.status()
+    expect(L.created.get(me)?.at).toBeGreaterThan(0) // it did ask
+    expect(s.queue.map((q) => q.who)).toEqual(['new', 'old', 'timeless'])
+  })
+
+  it('reclaims a lock when strangers hold both of its pids', async () => {
+    const g = setup()
+    const me = process.pid
+    const since = Math.floor((SELF_STARTED - HOUR) / 1000)
+    putHolder(
+      g.lease,
+      `crashed\n${since}\n5\n${me}\numm-dev/1 ${me} ${me} t0\nstarted ${SELF_STARTED - HOUR}\n`,
+    )
+    const got = await take(new Lease(g.lease, null), 'next')
+    expect(got.ok).toBe(true)
+    expect(logOf(g.lease)).toContain("RECLAIM stale lease of 'crashed'")
+  })
+
+  it("never reclaims a lock whose command still runs, though a stranger has the run's pid", async () => {
+    const g = setup()
+    const me = process.pid
+    putHolder(
+      g.lease,
+      `a\n${now()}\n5\n${me}\numm-dev/1 ${me} ${me} t0\nstarted ${SELF_STARTED - HOUR}\n`,
+    )
+    const s = await new Lease(g.lease, null).status()
+    expect(s).toMatchObject({ holderState: 'alive', runnerGone: true })
   })
 })
 
@@ -385,26 +501,30 @@ describe('umm-dev gpu', { timeout: 15_000 }, () => {
 const bash = WIN ? findBash() : 'bash'
 const haveBash = Boolean(bash && spawnSync(bash, ['-c', 'exit 0']).status === 0)
 
-describe.skipIf(!haveBash)('sharing a lock with a bash-era lease script', () => {
-  it('excludes it, and keeps its place in the line ahead of it', async () => {
-    const g = setup()
-    const release = path.join(g.dir, 'release-a')
-    const a = start(g, ['run', 'a', '5', '--', process.execPath, HOLD, g.log, 'a', release])
-    await until(() => a.out().includes('ACQUIRED'))
-    const b = start(g, ['run', 'b', '5', '--', process.execPath, HOLD, g.log, 'b', '200'])
-    await until(() => ticketCount(g.lease) === 1)
-    const legacy = spawn(
-      /** @type {string} */ (bash),
-      [LEGACY, g.lease, 'old', process.execPath, HOLD, g.log, 'old', '100'],
-      { stdio: 'ignore' },
-    )
-    const legacyDone = new Promise((r) => legacy.on('exit', (code) => r(code)))
-    await until(() => ticketCount(g.lease) === 2)
-    fs.writeFileSync(release, '')
-    const [ra, rb, rl] = await Promise.all([a.done, b.done, legacyDone])
-    expect([ra.code, rb.code, rl]).toEqual([0, 0, 0])
-    const e = events(g.log)
-    expect(e.b?.start).toBeGreaterThanOrEqual(e.a?.end ?? Infinity)
-    expect(e.old?.start).toBeGreaterThanOrEqual(e.b?.end ?? Infinity)
-  })
-})
+describe.skipIf(!haveBash)(
+  'sharing a lock with a bash-era lease script',
+  { timeout: 15_000 },
+  () => {
+    it('excludes it, and keeps its place in the line ahead of it', async () => {
+      const g = setup()
+      const release = path.join(g.dir, 'release-a')
+      const a = start(g, ['run', 'a', '5', '--', process.execPath, HOLD, g.log, 'a', release])
+      await until(() => a.out().includes('ACQUIRED'))
+      const b = start(g, ['run', 'b', '5', '--', process.execPath, HOLD, g.log, 'b', '200'])
+      await until(() => ticketCount(g.lease) === 1)
+      const legacy = spawn(
+        /** @type {string} */ (bash),
+        [LEGACY, g.lease, 'old', process.execPath, HOLD, g.log, 'old', '100'],
+        { stdio: 'ignore' },
+      )
+      const legacyDone = new Promise((r) => legacy.on('exit', (code) => r(code)))
+      await until(() => ticketCount(g.lease) === 2)
+      fs.writeFileSync(release, '')
+      const [ra, rb, rl] = await Promise.all([a.done, b.done, legacyDone])
+      expect([ra.code, rb.code, rl]).toEqual([0, 0, 0])
+      const e = events(g.log)
+      expect(e.b?.start).toBeGreaterThanOrEqual(e.a?.end ?? Infinity)
+      expect(e.old?.start).toBeGreaterThanOrEqual(e.b?.end ?? Infinity)
+    })
+  },
+)

@@ -18,11 +18,13 @@
  * The format is the one bash-era lease scripts use, so they and this exclude each other when
  * pointed at the same directory (docs/agent.md, "Sharing a lock with older scripts"):
  *
- *   holder: name / epoch seconds taken / minutes booked / pid a shell can check / marker
- *   ticket: name / pid a shell can check / epoch seconds filed / marker
+ *   holder: name / epoch seconds taken / minutes booked / pid a shell can check / marker / started
+ *   ticket: name / pid a shell can check / epoch seconds filed / marker / started
  *
  * Older readers read only the first three or four lines; the marker line
- * (`umm-dev/1 <node pid> [<child pid> <token>]`) is what this kit reads to judge its own entries.
+ * (`umm-dev/1 <node pid> [<child pid> <token>]`) is what this kit reads to judge its own entries,
+ * with `started <epoch ms>`, when that node process started. Versions before 0.32.0 neither wrote
+ * nor read the started line.
  *
  * Rules it keeps:
  * - Only the OLDEST live ticket may take the lock, so the order is the order of asking.
@@ -33,6 +35,10 @@
  *   the command it ran. Then the head of the queue reclaims it, after a grace period. A holder
  *   that names no checkable process (an old script's `acquire`) is never reclaimed: release it
  *   by hand with `umm-dev gpu release <name>`.
+ * - A pid that lives is not proof: Windows gives a dead process's pid to another program. A
+ *   process created after the entry's own started is a stranger, and counts as gone. Asking
+ *   Windows takes about a second, so a waiter asks only once it has been stuck behind an entry
+ *   (`suspects`), and at most once a minute. No answer means alive.
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -40,6 +46,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { openBridge } from './msys.mjs'
 import { pidAlive, sleep, sleepSync, WIN } from './proc.mjs'
+import { createdTimes, SELF_STARTED } from './started.mjs'
 
 export const MARK = 'umm-dev/1'
 /** A ticket older than this is dead whatever its pid says. */
@@ -48,6 +55,10 @@ export const TICKET_MAX_AGE_S = 6 * 3600
 const HOLDERLESS_GRACE_MS = 60_000
 /** A ticket with no pid yet may be mid-write by a script that writes in place. */
 const PIDLESS_GRACE_MS = 5_000
+/** How much later than an entry says its process may have been created and still be its writer. */
+const START_SLACK_MS = 2_000
+/** How long an answer about a pid's creation time is kept before asking Windows again. */
+const RECHECK_MS = 60_000
 /** The signals a lease user answers by cleaning up. */
 export const SIGNALS = /** @type {NodeJS.Signals[]} */ (['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'])
 
@@ -85,8 +96,8 @@ function usec() {
 
 /**
  * @typedef {{ pid: number, child: number | null, token: string }} Marker
- * @typedef {{ raw: string, who: string, since: number, asked: number | null, pid: number | null, node: Marker | null, mtimeMs: number }} Holder
- * @typedef {{ name: string, file: string, raw: string, who: string, pid: number | null, born: number, node: Marker | null, mtimeMs: number }} Ticket
+ * @typedef {{ raw: string, who: string, since: number, asked: number | null, pid: number | null, node: Marker | null, started: number | null, childStarted: number | null, mtimeMs: number }} Holder
+ * @typedef {{ name: string, file: string, raw: string, who: string, pid: number | null, born: number, node: Marker | null, started: number | null, mtimeMs: number }} Ticket
  * @typedef {'alive' | 'dead' | 'unknown'} Liveness
  */
 
@@ -106,6 +117,20 @@ function marker(lines) {
 }
 
 /**
+ * By when the process that wrote an entry had started, epoch ms: its `started` line, or, in an
+ * entry from a version that wrote none, the end of the second it was written in.
+ * @param {string[]} lines
+ * @param {number} writtenS
+ */
+function startedBy(lines, writtenS) {
+  const l = lines.slice(1).find((x) => x.startsWith('started '))
+  return int(l?.slice('started '.length)) ?? endOfSecond(writtenS)
+}
+
+/** @param {number} epochS */
+const endOfSecond = (epochS) => (epochS > 0 ? (epochS + 1) * 1000 : null)
+
+/**
  * @param {string} raw
  * @param {number} [mtimeMs]
  * @returns {Holder}
@@ -113,13 +138,17 @@ function marker(lines) {
 export function parseHolder(raw, mtimeMs = Date.now()) {
   const L = raw.split(/\r?\n/)
   const asked = Number((L[2] ?? '').trim())
+  const since = Number((L[1] ?? '').trim()) || 0
   return {
     raw,
     who: (L[0] ?? '').trim(),
-    since: Number((L[1] ?? '').trim()) || nowS(),
+    since: since || nowS(),
     asked: Number.isFinite(asked) && (L[2] ?? '').trim() !== '' ? asked : null,
     pid: int(L[3]),
     node: marker(L),
+    started: startedBy(L, since),
+    // The holder file is written again, with a new `since`, just after the command starts.
+    childStarted: endOfSecond(since),
     mtimeMs,
   }
 }
@@ -133,14 +162,16 @@ export function parseHolder(raw, mtimeMs = Date.now()) {
  */
 export function parseTicket(name, file, raw, mtimeMs = Date.now()) {
   const L = raw.split(/\r?\n/)
+  const born = Number((L[2] ?? '').trim()) || 0
   return {
     name,
     file,
     raw,
     who: (L[0] ?? '').trim(),
     pid: int(L[1]),
-    born: Number((L[2] ?? '').trim()) || 0,
+    born,
     node: marker(L),
+    started: startedBy(L, born),
     mtimeMs,
   }
 }
@@ -199,6 +230,8 @@ export class Lease {
     this.bridge = bridge
     /** The pid a shell checks with `kill -0`: the bridge's MSYS pid on Windows, else ours. */
     this.shellPid = bridge?.pid ?? process.pid
+    /** When Windows says each pid's process was created, and when it was asked. */
+    this.created = /** @type {Map<number, { at: number | null, asked: number }>} */ (new Map())
   }
 
   /**
@@ -265,10 +298,48 @@ export class Lease {
     return (await this.bridge.alive(pid)) ? 'alive' : 'dead'
   }
 
+  /**
+   * Ask Windows when the processes these entries name were created, for `wrote` to judge by. An
+   * answer under a minute old is kept.
+   * @param {(Holder | Ticket | null)[]} entries
+   */
+  async askStarts(entries) {
+    if (!WIN) return
+    const pids = entries
+      .flatMap((e) => [e?.node?.pid, e && 'childStarted' in e ? e.node?.child : null])
+      .filter((p) => typeof p === 'number')
+      .filter((p) => pidAlive(p) && Date.now() - (this.created.get(p)?.asked ?? 0) >= RECHECK_MS)
+    if (pids.length === 0) return
+    const asked = Date.now()
+    for (const p of pids) this.created.set(p, { at: this.created.get(p)?.at ?? null, asked })
+    const got = await createdTimes([...new Set(pids)])
+    for (const p of pids) this.created.set(p, { at: got.get(p) ?? null, asked })
+  }
+
+  /**
+   * Is the process an entry names still there? Its pid must live, and must not be known to belong
+   * to a process created after the entry says its own had started.
+   * @param {number | null | undefined} pid
+   * @param {number | null} started
+   */
+  wrote(pid, started) {
+    if (!pid || !pidAlive(pid)) return false
+    const at = this.created.get(pid)?.at
+    return !(at && started && at > started + START_SLACK_MS)
+  }
+
+  /**
+   * The holder's umm-dev process is gone, whatever its command does.
+   * @param {Holder | null} h
+   */
+  runnerGone(h) {
+    return Boolean(h?.node && !this.wrote(h.node.pid, h.started))
+  }
+
   /** @param {Ticket} t @returns {Promise<Liveness>} */
   async ticketState(t) {
     if (t.born && nowS() - t.born >= TICKET_MAX_AGE_S) return 'dead'
-    if (t.node) return pidAlive(t.node.pid) ? 'alive' : 'dead'
+    if (t.node) return this.wrote(t.node.pid, t.started) ? 'alive' : 'dead'
     if (!t.pid) return Date.now() - t.mtimeMs < PIDLESS_GRACE_MS ? 'alive' : 'dead'
     return this.shellPidState(t.pid)
   }
@@ -288,7 +359,10 @@ export class Lease {
       }
       return age > HOLDERLESS_GRACE_MS ? 'dead' : 'unknown'
     }
-    if (h.node) return pidAlive(h.node.pid) || pidAlive(h.node.child) ? 'alive' : 'dead'
+    if (h.node) {
+      const lives = !this.runnerGone(h) || this.wrote(h.node.child, h.childStarted)
+      return lives ? 'alive' : 'dead'
+    }
     if (!h.pid) return 'unknown'
     return this.shellPidState(h.pid)
   }
@@ -320,7 +394,7 @@ export class Lease {
   writeHolder(h) {
     writeWhole(
       this.holderFile,
-      `${h.who}\n${h.since}\n${h.asked}\n${this.shellPid}\n${MARK} ${process.pid} ${h.child ?? '-'} ${h.token}\n`,
+      `${h.who}\n${h.since}\n${h.asked}\n${this.shellPid}\n${MARK} ${process.pid} ${h.child ?? '-'} ${h.token}\nstarted ${SELF_STARTED}\n`,
     )
   }
 
@@ -364,6 +438,8 @@ export class Lease {
    * The state of the lease, sweeping dead tickets as it reads.
    */
   async status() {
+    // Ask first and read after: the lease can change hands in the second the answer takes.
+    await this.askStarts([this.holder(), ...this.tickets()])
     const held = this.held()
     const h = held ? this.holder() : null
     const hs = held ? await this.holderState(h) : null
@@ -376,7 +452,14 @@ export class Lease {
       }
       queue.push({ who: t.who, pid: t.node?.pid ?? t.pid, born: t.born, state: st })
     }
-    return { dir: this.dir, held, holder: h, holderState: hs, queue }
+    return {
+      dir: this.dir,
+      held,
+      holder: h,
+      holderState: hs,
+      runnerGone: this.runnerGone(h),
+      queue,
+    }
   }
 }
 
@@ -422,7 +505,7 @@ export async function acquire(L, o) {
   fs.mkdirSync(L.queue, { recursive: true })
   const name = `${usec()}-${process.pid}`
   const ticket = path.join(L.queue, name)
-  const body = `${o.name}\n${L.shellPid}\n${nowS()}\n${MARK} ${process.pid}\n`
+  const body = `${o.name}\n${L.shellPid}\n${nowS()}\n${MARK} ${process.pid}\nstarted ${SELF_STARTED}\n`
   const file = () => {
     const tmp = path.join(L.queue, `.new-${process.pid}`)
     fs.writeFileSync(tmp, body)
@@ -452,6 +535,8 @@ export async function acquire(L, o) {
   let spoke = 0
   /** @type {{ raw: string, at: number } | null} */
   let stale = null
+  /** @type {{ id: string, at: number } | null} */
+  let stuck = null
   for (;;) {
     if (!fs.existsSync(ticket)) {
       // Swept by a reader that could not see our pid: file it again under the same name.
@@ -484,6 +569,12 @@ export async function acquire(L, o) {
         }
       } else stale = null
     }
+    // Stuck behind one entry whose pid lives: is that still the process that wrote it? Not
+    // awaited, so a slow answer never holds up a waiter whose turn has come.
+    const suspect = suspects(L, name, head)
+    if (!suspect) stuck = null
+    else if (!stuck || stuck.id !== suspect.raw) stuck = { id: suspect.raw, at: Date.now() }
+    else if (Date.now() - stuck.at >= o.staleGraceMs) void L.askStarts([suspect])
     if (spoke === 0 || Date.now() - spoke >= speakMs) {
       spoke = Date.now()
       await report(L, name, o)
@@ -497,6 +588,22 @@ export async function acquire(L, o) {
     }
     await sleep(o.pollMs)
   }
+}
+
+/**
+ * The one entry a waiter is stuck behind, if a reused pid could explain it: at the head of the
+ * line, the holder; further back, the head's ticket, but only while the lease is free or its
+ * holder is past its booking, since a live queue behind a live holder has nothing to explain.
+ * @param {Lease} L
+ * @param {string} mine
+ * @param {string | null} head
+ * @returns {Holder | Ticket | null}
+ */
+function suspects(L, mine, head) {
+  const h = L.held() ? L.holder() : null
+  if (head === mine) return h
+  if (h && (h.asked === null || nowS() - h.since <= h.asked * 60)) return null
+  return L.tickets().find((t) => t.name === head) ?? null
 }
 
 /**
@@ -525,7 +632,7 @@ async function report(L, mine, o) {
       o.say('     (a umm-dev run stops its own command when it runs well past its booking)')
   }
   const st = await L.holderState(h)
-  if (h?.node && !pidAlive(h.node.pid) && st === 'alive') {
+  if (h?.node && L.runnerGone(h) && st === 'alive') {
     o.say(
       `  !! the holder's umm-dev process is gone but its command (pid ${h.node.child}) still runs: the lease stays held until it ends.`,
     )
@@ -552,7 +659,7 @@ export function formatStatus(s) {
       let note = ''
       if (h.asked != null && age > h.asked) note += ` PAST ITS ${h.asked}m BOOKING`
       if (s.holderState === 'dead') note += ' (STALE: every process it named is gone)'
-      if (h.node && !pidAlive(h.node.pid) && s.holderState === 'alive')
+      if (h.node && s.runnerGone && s.holderState === 'alive')
         note += ` (umm-dev process gone; its command pid ${h.node.child} still runs)`
       lines.push(
         `HELD by '${h.who}' since ${hhmmss(h.since)} (${age}m of ${h.asked ?? '?'}m)${note}`,

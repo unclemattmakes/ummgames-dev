@@ -47,6 +47,9 @@ const HELP = `usage: umm-dev gpu run [<name> [<minutes>]] [options] -- <command.
   GPU_POLL_SECONDS (default 3), UMM_DEV_BASH (Windows: the bash for the bridge, or none).
   Never delete files in the lease dir by hand. Docs: docs/agent.md.
 
+  A ticket or a holder is dead when its process is gone. On Windows, a pid that another
+  program has since been given counts as gone too: its process started later than the entry's.
+
   Past its booking, a run warns, and a run still going gpu.overrunGraceMinutes (30) after
   that is stopped, so a hung command cannot hold the GPU for hours. gpu.overrun "kill"
   stops it at the end of the booking instead.
