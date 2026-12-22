@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.32.0 (2026-12-22)
 
 The GPU lease no longer waits on a dead run whose pid Windows gave to another program.
 
