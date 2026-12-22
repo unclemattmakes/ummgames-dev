@@ -6,11 +6,7 @@
  */
 
 /** The states a pointer or a keyboard gives a key, as classes, so a still page can show them. */
-const HELD = {
-  ':hover:not(:disabled)': '.is-hover',
-  ':active:not(:disabled)': '.is-active',
-  ':focus-visible': '.is-focus',
-}
+const HELD = { ':hover': '.is-hover', ':active': '.is-active', ':focus-visible': '.is-focus' }
 
 /**
  * The sheet with each held state's own rule also answering to a class: the page shows the kit's rule,
@@ -19,9 +15,12 @@ const HELD = {
  */
 export function holdStates(css) {
   for (const [state, held] of Object.entries(HELD)) {
-    const rule = `.px-key${state} {`
-    if (!css.includes(rule)) throw new Error(`pixel-ui.css has no rule ${rule}`)
-    css = css.replaceAll(rule, `.px-key${state},\n.px-key${held} {`)
+    if (!css.includes(`.px-key${state}`))
+      throw new Error(`pixel-ui.css has no rule .px-key${state}`)
+    // The rest of the selector is kept, so a held key wins and loses to the same rules as a real one.
+    css = css.replace(/^\s*(\.px-key[^{},]*(?:\([^)]*\))?) \{/gm, (rule, selector) =>
+      selector.includes(state) ? `${selector},\n${selector.replace(state, held)} {` : rule,
+    )
   }
   return css
 }
@@ -39,16 +38,26 @@ const STATES = [
   ['Poor', 'px-key-poor', ''],
   ['Wait', 'px-key-wait', 'style="--done:.6"'],
 ]
+/** Two states at once: a key that is not ready keeps its own frame under the pointer. */
+const PAIRS = [
+  ['Poor<br>hover', 'px-key-poor is-hover', ''],
+  ['Poor<br>pressed', 'px-key-poor is-active', ''],
+  ['Poor<br>focus', 'px-key-poor is-focus', ''],
+  ['Wait<br>hover', 'px-key-wait is-hover', 'style="--done:.3"'],
+  ['Wait<br>pressed', 'px-key-wait is-active', 'style="--done:.3"'],
+  ['Wait<br>focus', 'px-key-wait is-focus', 'style="--done:.8"'],
+  ['Wait<br>disabled', 'px-key-wait', 'style="--done:.8" disabled'],
+]
 const KINDS = [
   ['Shake', ''],
   ['Start', 'px-key-go'],
   ['Close', 'px-key-stop'],
 ]
 
-const keys = () => {
-  const heads = STATES.map(([name]) => `<i class="px-outlined">${name}</i>`).join('')
+const keys = (/** @type {string[][]} */ states) => {
+  const heads = states.map(([name]) => `<i class="px-outlined">${name}</i>`).join('')
   const rows = KINDS.map(([word, kind]) => {
-    const row = STATES.map(
+    const row = states.map(
       ([, state, attr]) =>
         `<button class="px-key px-type ${kind} ${state}" ${attr}>${word}</button>`,
     )
@@ -118,6 +127,7 @@ p.px-tall { line-height: 1; }
 .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: calc(var(--px) * 14); margin-bottom: calc(var(--px) * 14); }
 .box { padding: calc(var(--px) * 5) calc(var(--px) * 7); line-height: 1.2; }
 .keys { display: grid; grid-template-columns: repeat(8, calc(var(--px) * 42)); gap: calc(var(--px) * 12) calc(var(--px) * 8); align-items: center; }
+.keys + .keys { margin-top: calc(var(--px) * 16); }
 .keys button { height: calc(var(--px) * 18); padding: 0; font-weight: 800; }
 .keys i { font-style: normal; }`
 
@@ -148,7 +158,7 @@ ${holdStates(css)}
 ${LAYOUT}
 </style>
 <body class="px-type">
-${both('keys', keys())}
+${both('keys', keys(STATES) + keys(PAIRS))}
 ${both('finishes', FINISHES)}
 ${both('type', TYPE)}
 <section id="sizes" class="pale">

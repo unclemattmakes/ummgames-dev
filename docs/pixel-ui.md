@@ -272,11 +272,15 @@ together, run `umm-dev pixel-font --specimen captures/pixel-ui.html` and open th
 | Pressed | the press | Down a pixel, no lip, shaded along its top |
 | Focus | the keyboard | A white ring between two of ink, so it shows on any ground |
 | Disabled | `disabled` | A flat plate of stone, no lip |
-| Cannot be paid for yet | `px-key-poor` | Slate, its words in coral, its own colour along the top, a pixel lower, no lip. It still takes a press, so the game can say what is missing |
+| Cannot be paid for yet | `px-key-poor` | Slate, its words in coral, its own colour along the top, a pixel lower, no lip. It still takes a press, and gives a pixel, so the game can say what is missing |
 | Recharging | `px-key-wait`, with `--done` from 0 to 1 | Sunk and dark, and the key's own colour fills it from the left |
 
-`px-key-wait` draws its fill in `::before`, and moves it by `transform` only. While the fill moves, its
-edge may fall inside a UI pixel.
+The last two are not ready, so neither lights nor rises under the pointer. A recharging key looks the same
+with `disabled` or without.
+
+`px-key-wait` draws its fill in `::before`, and moves it by `transform` only, a whole UI pixel at a time.
+It clips what is inside it, so hang a badge that sticks out of the key on the key's parent. In a browser
+with no `round()` in CSS the fill's edge may fall inside a pixel.
 
 **Keep a word at 4.5 to 1.** A word stands on the middle band, so a colour of the game's own needs that
 against `--mid`, `--lo` and `--empty`. White on a sky blue does not have it.

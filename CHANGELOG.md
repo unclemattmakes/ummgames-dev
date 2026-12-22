@@ -26,8 +26,8 @@ drifting copy.
 - **Changed from the games' copies, after a review as an art director would give it:** the blue and
   red keys are deeper, so a white word on them has 4.5 to 1 (it had 2.8 on blue). The focus ring has
   ink on both sides, since a white one vanished on a pale ground. Under the pointer a key grows
-  a pixel at its top, where it was a tenth brighter. A pressed key is shaded along its top. A disabled key is a flat plate with a
-  darker word. The hot metal's foot is brighter. The bold of M, W and `# … " & @ % * °` is drawn, and
+  a pixel at its top, where it was a tenth brighter; one that is not ready does not. A pressed key is
+  shaded along its top. A disabled key is a flat plate with a darker word. The hot metal's foot is brighter. The bold of M, W and `# … " & @ % * °` is drawn, and
   the tall 8 has a waist, so it is not a B.
 - **Declined from that review:** spaced-out outlined words (a wider letter breaks a game's layout; use
   bold), a new bold m and w (the ones offered did not read as letters), one light from straight above

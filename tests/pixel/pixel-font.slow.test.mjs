@@ -42,6 +42,9 @@ body { margin: 0 }
 <div class="px-metal px-inked" style="--x:6;--y:124;--wide:150;--high:26">JACKPOT 42</div>
 <div class="px-metal px-metal-steel px-metal-big px-inked" style="--x:6;--y:150;--wide:150;--high:42">0:42</div>
 <div class="px-outlined" style="--x:120;--y:122;--wide:60;--high:20">Words</div>
+<button class="px-key px-key-poor px-type" style="--x:6;--y:198;--wide:40;--high:18">Poor</button>
+<button class="px-key px-key-wait px-type" style="--done:.6;--x:52;--y:198;--wide:41;--high:18">Wait</button>
+<button class="px-key px-key-go px-key-wait px-type" disabled style="--done:.33;--x:99;--y:198;--wide:44;--high:18">Wait</button>
 <div id="gem" style="--x:120;--y:72;--wide:20;--high:18"></div>
 </div><script type="module">
 import { setPixels } from '/pixel.js'
@@ -55,7 +58,7 @@ window.ready = true
 /** A browser dithers a gradient by a level or two, inside a flat band too. */
 const SLACK = 4
 /** The part of the page that is drawn on, in UI pixels. */
-const [WIDE, HIGH] = [190, 196]
+const [WIDE, HIGH] = [190, 222]
 
 const game = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-pixel-ui-'))
 const fonts = path.join(game, 'src/ui/fonts')
@@ -219,6 +222,30 @@ describe('the pixel UI on a screen', () => {
     })
     // The page's pixel is 3; inside, it is 2, drawn half as big again.
     expect(sizes).toEqual(['2px', '20px', 30])
+    await page.close()
+  })
+
+  it('a key that is not ready keeps its own frame under the pointer', async () => {
+    const page = await open(await browser.newContext({ viewport: { width: 1920, height: 1080 } }))
+    for (const [name, gives] of /** @type {const} */ ([
+      ['.px-key-poor', 3],
+      ['.px-key-wait', 0],
+    ])) {
+      const key = page.locator(name).first()
+      const look = () =>
+        key.evaluate((e) => {
+          const { boxShadow, background } = getComputedStyle(e)
+          return { boxShadow, background }
+        })
+      const [rest, up] = [await look(), await key.boundingBox()]
+      await key.hover()
+      expect(await look(), `${name} hovered`).toEqual(rest)
+      expect(await key.boundingBox()).toEqual(up)
+      await page.mouse.down()
+      expect(await look(), `${name} pressed`).toEqual(rest)
+      expect(((await key.boundingBox())?.y ?? 0) - (up?.y ?? 0), name).toBe(gives)
+      await page.mouse.up()
+    }
     await page.close()
   })
 

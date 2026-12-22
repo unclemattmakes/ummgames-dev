@@ -1,6 +1,6 @@
 /**
  * runtime/ui/: the pixel's steps, the pictures drawn as letters, and what the style sheet promises
- * (docs/pixel-ui.md). What it looks like is pixel-ui.slow.test.mjs, in a browser.
+ * (docs/pixel-ui.md). What it looks like is tests/pixel/pixel-font.slow.test.mjs, in a browser.
  */
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -259,7 +259,7 @@ describe('pixel-ui.css', () => {
     ]))
       for (const band of ['--mid', '--lo', '--empty'])
         expect(contrast(word ?? '', set[band] ?? ''), `${name} ${band}`).toBeGreaterThan(4.5)
-    for (const plate of ['.px-key:disabled', '.px-key-poor']) {
+    for (const plate of ['.px-key:disabled:not(.px-key-wait)', '.px-key-poor']) {
       const { color = '', background = '' } = rule(plate)
       expect(contrast(color, background), plate).toBeGreaterThan(4.5)
     }
@@ -272,7 +272,7 @@ describe('pixel-ui.css', () => {
     expect(selectors.length).toBeGreaterThan(15)
     for (const s of selectors)
       expect(s, s).toMatch(
-        /^(\.px-[\w-]+(::?[\w-]+(\(:[\w-]+\))?)*|:where\(:root(, \.px-zoom)?\))$/,
+        /^(\.px-[\w-]+(::?[\w-]+(\([:.][\w-]+(, \.px-[\w-]+)*\))?)*|:where\(:root(, \.px-zoom)?\))$/,
       )
   })
 })

@@ -160,9 +160,10 @@
   --empty: #600820;
 }
 /* Under the pointer: a pixel taller at its top, which is lit two deep, and the foot's band is gone. The
-   key itself stays put, so a pointer on its edge does not flicker. */
+   key itself stays put, so a pointer on its edge does not flicker. A key that cannot be paid for or is
+   recharging is not ready, so it keeps its own frame here and when pressed. */
 @media (hover: hover) {
-  .px-key:hover:not(:disabled) {
+  .px-key:hover:not(:disabled, .px-key-poor, .px-key-wait) {
     --lo: var(--mid);
     box-shadow:
       inset var(--px) var(--px) 0 var(--lite),
@@ -178,7 +179,7 @@
   }
 }
 /* Pressed: down a pixel, the lip gone, and the shade is along its top. */
-.px-key:active:not(:disabled) {
+.px-key:active:not(:disabled, .px-key-poor, .px-key-wait) {
   translate: 0 var(--px);
   box-shadow:
     inset 0 var(--px) 0 var(--lip),
@@ -194,8 +195,9 @@
   outline: var(--px) solid var(--ui-white);
   outline-offset: calc(var(--px) * 2);
 }
-/* Not to be pressed: one flat plate of stone, with no lip to go down. */
-.px-key:disabled {
+/* Not to be pressed: one flat plate of stone, with no lip to go down. One that is recharging looks it,
+   disabled or not. */
+.px-key:disabled:not(.px-key-wait) {
   background: #a8a098;
   color: #303028;
   text-shadow: none;
@@ -223,10 +225,16 @@
     var(--px) 0 0 var(--ui-ink),
     var(--ring);
 }
-/* Recharging: sunk and dark, and its own colour fills it from the left as `--done` goes from 0 to 1. */
+/* Pressed all the same, it gives a pixel and stays slate. */
+.px-key-poor:active:not(:disabled) {
+  translate: 0 calc(var(--px) * 2);
+}
+/* Recharging: sunk and dark, and its own colour slides in from the left as `--done` goes from 0 to 1. */
 .px-key-wait {
   position: relative;
   isolation: isolate;
+  overflow: clip;
+  cursor: default;
   background: var(--empty);
   translate: 0 var(--px);
   box-shadow:
@@ -243,8 +251,13 @@
   z-index: -1;
   inset: var(--px) 0 0;
   background: var(--mid);
-  transform: scaleX(var(--done, 0));
-  transform-origin: left;
+  transform: translateX(calc((var(--done, 0) - 1) * 100%));
+}
+/* The fill's edge on the pixel grid, where the browser can round. */
+@supports (transform: translateX(round(down, 1%, 2px))) {
+  .px-key-wait::before {
+    transform: translateX(round(down, (var(--done, 0) - 1) * 100%, var(--px)));
+  }
 }
 
 /* ---- Paper: what is read. ----

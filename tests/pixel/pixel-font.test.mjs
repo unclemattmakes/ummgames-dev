@@ -66,7 +66,15 @@ describe('pixel-font', () => {
   it('writes a page with the kit’s own rules, each held state answering to a class too', () => {
     const css = fs.readFileSync(new URL('../../runtime/ui/pixel-ui.css', import.meta.url), 'utf8')
     const held = holdStates(css)
-    expect(held).toMatch(/\.px-key:active:not\(:disabled\),\n\s*\.px-key\.is-active \{/)
+    // The held copy keeps the rest of the selector: a held poor key is left alone as a real one is.
+    const rest = ':not(:disabled, .px-key-poor, .px-key-wait)'
+    for (const [state, name] of [
+      ['hover', 'is-hover'],
+      ['active', 'is-active'],
+    ])
+      expect(held).toContain(`.px-key:${state}${rest},\n.px-key.${name}${rest} {`)
+    expect(held).toContain('.px-key-poor.is-active:not(:disabled) {')
+    expect(held).toContain('.px-key.is-focus {')
     expect(held.length).toBeGreaterThan(css.length)
     expect(() => holdStates('.px-key {}')).toThrow(/no rule \.px-key:hover/)
     const font = Buffer.from('font')
