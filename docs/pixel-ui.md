@@ -107,7 +107,7 @@ their palette, the plate over a card and the strip along it, and any key colour 
 
 ```
 umm-dev pixel-font [--family <name>] [--out <dir>] [--small <file>] [--bold <file>]
-                   [--tall <file>] [--sheet <png> [--text <words>]]
+                   [--tall <file>] [--sheet <png> [--text <words>]] [--specimen <html>]
 ```
 
 It writes `<name>-small-400.woff2`, `<name>-small-800.woff2` and `<name>-tall.woff2`, about 6 KB
@@ -122,6 +122,7 @@ in all. The same drawings give the same bytes.
 | `--tall` | a drawings file | `pixelFont.tall` | The same, over the tall face. |
 | `--sheet` | a PNG path | | Also draw every face on one picture, three screen pixels to a drawn one. Needs Pillow. |
 | `--text` | words | two usual lines | A line for the sheet in place of the usual ones. May be given again. |
+| `--specimen` | a page | | Also write one HTML page with both faces, every finish and every state of a key, over a pale ground and a busy dark one. It opens from the disk; `?px=3` draws it at another size. |
 | `-h`, `--help` | | | Print the usage. |
 
 Paths are from the game's root. `PYTHON_EXE` names the Python to run; the default is `python` on
@@ -156,8 +157,9 @@ nothing. The first row is the top of a capital.
 - **A row may stop early.** Leave out the empty rows at the foot, never the ones at the top.
 - **Digits are one width,** so a clock or a count holds still. The build refuses any other.
 - **Bold is each pixel doubled,** which widens a letter by one. A letter whose strokes stand a pixel
-  apart fills in, so the kit draws its bold m and w. If a game redraws one of those two in `--small`,
-  its bold is doubled again until the game draws that too.
+  apart fills in, so the kit draws the bold of m, w, M, W and `# … " & @ % * °` by hand
+  (`small-bold.txt`). If a game redraws one of those in `--small`, its bold is doubled again until the
+  game draws that too.
 - **Keep only the game's own letters in the file.** Never copy the kit's drawings into a game.
 
 ## `runtime/ui/pixel.ts`
@@ -249,14 +251,38 @@ for (const [name, rows] of Object.entries(ART))
 | `px-art` | A picture from `gridSvg`. |
 | `px-zoom` | A panel scaled up whole on a bigger screen, with its own `--px` and type sizes. |
 | `px-gauge` | Gunmetal, a dark line inside, a steel rim, ink round it. Add `px-gauge-riveted` for a rivet in each corner. |
-| `px-key` | A raised key, blue. Add `px-key-go` (yellow, the way on, one a screen) or `px-key-stop` (red). It has its hover, pressed, focus and disabled states. |
+| `px-key` | A raised key, blue. Add `px-key-go` (yellow, the way on, one a screen) or `px-key-stop` (red). "A key's states" is below. |
 | `px-paper` | Cream paper with one line round it. Add `px-paper-raised` for a line two thick and a hard drop. |
 | `px-metal` | Gold metal type in the tall face at `--t2`. Add `px-metal-big` for `--t3`, `px-metal-steel` or `px-metal-hot` for another metal. |
 | `px-inked` | Ink round metal, on the metal or on what holds it. |
 | `px-outlined` | Ink round plain words. Cheaper than `px-inked`, which is a filter. |
 
 **A frame reaches outside its box.** A gauge and a raised paper by 2 pixels, a key and a paper by 1
-(2 at the foot), a raised paper's drop by 4. Leave a gap for it.
+(2 at the foot), a key's focus ring and a raised paper's drop by 4. Leave a gap for it.
+
+### A key's states
+
+Each differs from the others in shape as well as shade, so none is told by colour alone. To see them
+together, run `umm-dev pixel-font --specimen captures/pixel-ui.html` and open the page.
+
+| State | How it comes | How it looks |
+|---|---|---|
+| Rest | | Three bands, lit along the top and left, a lip along the foot |
+| Hover | the pointer | Lit along all four sides, no lip, two bands |
+| Pressed | the press | Down a pixel, no lip, shaded along its top |
+| Focus | the keyboard | A white ring between two of ink, so it shows on any ground |
+| Disabled | `disabled` | A flat plate of stone, no lip |
+| Cannot be paid for yet | `px-key-poor` | Slate, its words in coral, a pixel lower, no lip. It still takes a press, so the game can say what is missing |
+| Recharging | `px-key-wait`, with `--done` from 0 to 1 | Sunk and dark, and the key's own colour fills it from the left |
+
+`px-key-wait` draws its fill in `::before`, and moves it by `transform` only. While the fill moves, its
+edge may fall inside a UI pixel.
+
+**Keep a word at 4.5 to 1.** A word stands on the middle band, so a colour of the game's own needs that
+against `--mid`, `--lo` and `--empty`. White on a sky blue does not have it.
+
+**Set words with no box in bold.** `px-outlined` fills the gap between two letters of the regular
+weight with ink, so a long line of it reads as a dark strip on a pale ground.
 
 **The finishes set no size.** Padding, width and height are the game's.
 
@@ -274,14 +300,16 @@ for (const [name, rows] of Object.entries(ART))
 And these are on the element:
 
 ```css
-/* A key of the game's own colour: three bands, the lit edge, the shaded foot, the word's shadow. */
+/* A key of the game's own colour: three bands, the lit edge, the shaded foot, the word's shadow, and
+   what is behind the fill while it recharges. */
 .magnet {
-  --hi: #c898f8;
-  --mid: #a868f0;
-  --lo: #8848d8;
-  --lite: #e8d0f8;
-  --lip: #481888;
-  --word: #381070;
+  --hi: #a870f0;
+  --mid: #8040d0;
+  --lo: #6828b0;
+  --lite: #e0c8f8;
+  --lip: #381070;
+  --word: #280858;
+  --empty: #381070;
 }
 /* A metal of its own. A line is 0.8em, and 0.05em is a row of it. */
 .frost {
@@ -316,7 +344,7 @@ each.
 3. **The pictures.** `umm-dev copy ui/pixel-grid.ts`. Keep the game's pictures and palette, and swap
    its path, markup and background code for `gridSvg` and `hangGrids`.
 4. **The finishes.** `umm-dev copy ui/pixel-ui.css`, and load it first. Take one finish at a time:
-   add the class in the markup, delete the game's rule, compare the screen. Keep the game's colours by
+   add the class in the markup, delete the game's rule, compare the screen with the specimen page. Keep the game's colours by
    setting the variables above. Delete the gunmetal picture and its script last.
 5. **Record it.** `umm-dev drift` lists the three copies as `current`.
 
@@ -345,7 +373,7 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
   a frame kept in a variable on the page would be the wrong size inside it.
 - **Every rule is one class,** and the page's variables are set at no weight at all (`:where`). Any
   rule of the game's that loads later wins.
-- **A key's bands** sit at 34% and 70% of its height, rounded to `--px` where the browser can round in
+- **A key's bands** sit at 28% and 70% of its height, rounded to `--px` where the browser can round in
   a gradient. Elsewhere a band's edge may fall inside a UI pixel, still on the screen's own.
 - **The test** (`tests/pixel/pixel-font.slow.test.mjs`) draws every finish at five screen scales and
   checks that each UI pixel is one flat square.

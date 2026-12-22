@@ -8,8 +8,8 @@ drifting copy.
 - **New: `umm-dev pixel-font`**. Builds a game's two pixel faces, three woff2 files, from drawings
   in text files. `--family Toy` names them `Toy Small` and `Toy Tall`. A game's own drawings are
   laid over the kit's (`--small`, `--bold`, `--tall`), so a game that needs one more sign draws one
-  sign. `--sheet` draws every face on one picture. New config section `pixelFont`. It needs Python
-  with fonttools and brotli.
+  sign. `--sheet` draws every face on one picture, and `--specimen` writes a page with every piece in
+  every state. New config section `pixelFont`. It needs Python with fonttools and brotli.
 - **New: `runtime/ui/pixel.ts`**. `pixelSize` picks the UI's pixel for a window, always a whole
   number of the screen's. `setPixels` keeps it on the page as `--px`, with `--pz` and `--pi` for a
   panel that is scaled up whole, and tells the game each time.
@@ -17,11 +17,23 @@ drifting copy.
   background, or a set of `--art-<name>` variables. `gridFaults` is for a game's test. The pictures
   and the palette stay in the game.
 - **New: `runtime/ui/pixel-ui.css`**. The gauge, key, paper and metal type as classes, all on
-  `--px`. The gauge's gunmetal is inside the file, so there is no picture to copy.
+  `--px`. The gauge's gunmetal is inside the file, so there is no picture to copy. A key has seven
+  states, two of them new: `px-key-poor` (cannot be paid for yet) and `px-key-wait` (recharging).
 - **Why:** three games had copied these by hand within two days, and the copies had begun to
   differ. The letters were the same in all three; what had changed is taken here: a bold m and w
   that are drawn, not doubled (they read as a block), eight signs, and the smallest pixel for a
   window with no size yet.
+- **Changed from the games' copies, after a review as an art director would give it:** the blue and
+  red keys are deeper, so a white word on them has 4.5 to 1 (it had 2.8 on blue). The focus ring has
+  ink on both sides, since a white one vanished on a pale ground. Hover lights the whole edge, where it
+  was a tenth brighter. A pressed key is shaded along its top. A disabled key is a flat plate with a
+  darker word. The hot metal's foot is brighter. The bold of M, W and `# … " & @ % * °` is drawn, and
+  the tall 8 has a waist, so it is not a B.
+- **Declined from that review:** ink-free or spaced-out outlined words (a wider letter breaks a game's
+  layout; use bold), a new bold m and w (the ones offered did not read as letters), one light from
+  straight above (keys and paper already share one, from the top left), dither and a white line on a
+  recharging key (dither hides the word), and an amber word on a key that cannot be paid for (yellow
+  is the way on).
 - **Decided: the finishes are classes, not variables.** A variable made of `--px` keeps the pixel of
   the element that set it, so a zoomed panel would draw its frames at the page's size. The
   alternative was a set of variables each game lists its own selectors against.

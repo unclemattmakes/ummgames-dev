@@ -29,7 +29,6 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 
 | Issue | Workaround |
 |---|---|
-| In the small face's bold, `…` reads as a line and `#` as a block: doubling each pixel fills their gaps | Use weight 400 for them, or draw them in a file and pass it with `--bold` |
 
 ## Agent kit and guards
 

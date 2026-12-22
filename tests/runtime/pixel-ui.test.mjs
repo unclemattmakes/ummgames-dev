@@ -229,12 +229,49 @@ describe('pixel-ui.css', () => {
     expect(rules).not.toMatch(/border-radius:\s*[^0;\s]|blur\(|italic|oblique/)
   })
 
+  it('keeps every word on a key at 4.5 to 1, on each band it can stand on', () => {
+    /** The declarations of a rule, by its selector. @param {string} selector */
+    const rule = (selector) => {
+      const body = rules.split(`\n${selector} {`)[1]?.split('}')[0] ?? ''
+      return Object.fromEntries(
+        [...body.matchAll(/([\w-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', m[2] ?? '']),
+      )
+    }
+    const light = (/** @type {string} */ hex) => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+        const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    }
+    const contrast = (/** @type {string} */ a, /** @type {string} */ b) =>
+      Math.max(light(a), light(b)) / Math.min(light(a), light(b))
+    const key = rule('.px-key')
+    const [white, char] = ['#f8f8f8', '#181828']
+    for (const [
+      name,
+      set,
+      word,
+    ] of /** @type {[string, Record<string, string>, string | undefined][]} */ ([
+      ['blue', key, white],
+      ['go', { ...key, ...rule('.px-key-go') }, char],
+      ['stop', { ...key, ...rule('.px-key-stop') }, white],
+      ['poor', { ...rule('.px-key-poor'), '--empty': '#303848' }, rule('.px-key-poor').color],
+    ]))
+      for (const band of ['--mid', '--lo', '--empty'])
+        expect(contrast(word ?? '', set[band] ?? ''), `${name} ${band}`).toBeGreaterThan(4.5)
+    const off = rule('.px-key:disabled')
+    expect(contrast(off.color ?? '', off.background ?? '')).toBeGreaterThan(4.5)
+  })
+
   it('styles only its own classes, so a game loads it with nothing changed', () => {
     const selectors = [...rules.matchAll(/([^{};]+)\{/g)]
       .map((m) => (m[1] ?? '').trim())
       .filter((s) => s && !s.startsWith('@'))
     expect(selectors.length).toBeGreaterThan(15)
     for (const s of selectors)
-      expect(s, s).toMatch(/^(\.px-[\w-]+(:[\w-]+(\(:[\w-]+\))?)*|:where\(:root(, \.px-zoom)?\))$/)
+      expect(s, s).toMatch(
+        /^(\.px-[\w-]+(::?[\w-]+(\(:[\w-]+\))?)*|:where\(:root(, \.px-zoom)?\))$/,
+      )
   })
 })

@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { fontArgs, PIXEL_FONT_DEFAULTS, pythonExe, slugOf } from '../../src/pixel/font.mjs'
+import { holdStates, specimen } from '../../src/pixel/specimen.mjs'
 
 const BIN = fileURLToPath(new URL('../../bin/umm-dev.mjs', import.meta.url))
 const game = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-pixel-font-'))
@@ -60,6 +61,21 @@ describe('pixel-font', () => {
     expect(pythonExe({}, 'win32')).toBe('python')
     expect(pythonExe({}, 'linux')).toBe('python3')
     expect(pythonExe({ PYTHON_EXE: '/opt/py' }, 'linux')).toBe('/opt/py')
+  })
+
+  it('writes a page with the kit’s own rules, each held state answering to a class too', () => {
+    const css = fs.readFileSync(new URL('../../runtime/ui/pixel-ui.css', import.meta.url), 'utf8')
+    const held = holdStates(css)
+    expect(held).toMatch(/\.px-key:active:not\(:disabled\),\n\s*\.px-key\.is-active \{/)
+    expect(held.length).toBeGreaterThan(css.length)
+    expect(() => holdStates('.px-key {}')).toThrow(/no rule \.px-key:hover/)
+    const font = Buffer.from('font')
+    const page = specimen({ css, family: 'Toy', fonts: { small: font, bold: font, tall: font } })
+    // Every class the sheet has is on the page, so a new one cannot be left off it.
+    const classes = new Set([...css.matchAll(/^\s*\.(px-[\w-]+)/gm)].map((m) => m[1] ?? ''))
+    const body = page.slice(page.indexOf('<body'))
+    for (const c of classes) if (c !== 'px-art') expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
+    expect(page).not.toMatch(/(src|href)="|url\((?!"data:)/)
   })
 
   it('says what is missing without Python, and exits 2 on a mistyped option', () => {

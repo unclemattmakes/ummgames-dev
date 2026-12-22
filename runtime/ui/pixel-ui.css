@@ -100,17 +100,21 @@
 
 /* ---- A key: what is pressed. ----
    Three flat bands (`--hi`, `--mid`, `--lo`), lit along its top and left (`--lite`), shaded along its
-   foot (`--lip`), with its word's shadow in `--word`. A game's own colour sets those six on the key. */
+   foot (`--lip`), with its word's shadow in `--word`, and `--empty` behind the fill of one that is
+   recharging. A game's own colour sets those seven on the key, and keeps its word at 4.5 to 1 against
+   `--mid`, `--lo` and `--empty`: the word's rows stand on the middle band. */
 .px-key {
-  --hi: #70b0f0;
-  --mid: #5898e0;
-  --lo: #4880c8;
+  --hi: #5090e0;
+  --mid: #3070c8;
+  --lo: #2058a8;
   --lite: #b0d8f8;
-  --lip: #284888;
-  --word: #203870;
+  --lip: #183878;
+  --word: #102858;
+  --empty: #183878;
+  --ring: 0 0 transparent;
   border: 0;
   border-radius: 0;
-  background: linear-gradient(var(--hi) 0 34%, var(--mid) 34% 70%, var(--lo) 70%);
+  background: linear-gradient(var(--hi) 0 28%, var(--mid) 28% 70%, var(--lo) 70%);
   color: var(--ui-white);
   text-shadow: var(--px) var(--px) 0 var(--word);
   box-shadow:
@@ -119,7 +123,8 @@
     0 calc(var(--px) * -1) 0 var(--ui-ink),
     0 calc(var(--px) * 2) 0 var(--ui-ink),
     calc(var(--px) * -1) 0 0 var(--ui-ink),
-    var(--px) 0 0 var(--ui-ink);
+    var(--px) 0 0 var(--ui-ink),
+    var(--ring);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -127,7 +132,7 @@
 @supports (background: linear-gradient(red round(34%, 2px), red 0)) {
   .px-key {
     background: linear-gradient(
-      var(--hi) 0 round(34%, var(--px)),
+      var(--hi) 0 round(28%, var(--px)),
       var(--mid) 0 round(70%, var(--px)),
       var(--lo) 0
     );
@@ -141,50 +146,104 @@
   --lite: #f8f8f0;
   --lip: #c06800;
   --word: #f8e878;
+  --empty: #d88000;
   color: var(--ui-char);
 }
 /* Red shuts, or cannot be undone. */
 .px-key-stop {
-  --hi: #f87080;
-  --mid: #e03850;
-  --lo: #b82040;
+  --hi: #f06070;
+  --mid: #d02840;
+  --lo: #a81830;
   --lite: #f8c0c0;
-  --lip: #680828;
-  --word: #580020;
+  --lip: #600820;
+  --word: #500018;
+  --empty: #600820;
 }
+/* Under the pointer: lit along all four sides, and the top band runs down into the middle one. */
 @media (hover: hover) {
   .px-key:hover:not(:disabled) {
-    filter: brightness(1.1);
+    --lo: var(--mid);
+    box-shadow:
+      inset 0 0 0 var(--px) var(--lite),
+      0 calc(var(--px) * -1) 0 var(--ui-ink),
+      0 calc(var(--px) * 2) 0 var(--ui-ink),
+      calc(var(--px) * -1) 0 0 var(--ui-ink),
+      var(--px) 0 0 var(--ui-ink),
+      var(--ring);
   }
 }
-/* Pressed: down a pixel, and the lip is gone. */
+/* Pressed: down a pixel, the lip gone, and the shade is along its top. */
 .px-key:active:not(:disabled) {
+  translate: 0 var(--px);
+  box-shadow:
+    inset 0 var(--px) 0 var(--lip),
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    0 var(--px) 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    var(--px) 0 0 var(--ui-ink),
+    var(--ring);
+}
+/* The one the keyboard is on: a white ring between two of ink, so it shows on any ground. */
+.px-key:focus-visible {
+  --ring: 0 0 0 calc(var(--px) * 4) var(--ui-ink);
+  outline: var(--px) solid var(--ui-white);
+  outline-offset: calc(var(--px) * 2);
+}
+/* Not to be pressed: one flat plate of stone, with no lip to go down. */
+.px-key:disabled {
+  background: #a8a098;
+  color: #303028;
+  text-shadow: none;
+  box-shadow:
+    inset 0 0 0 var(--px) #888078,
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    0 var(--px) 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    var(--px) 0 0 var(--ui-ink),
+    var(--ring);
+  cursor: default;
+}
+/* Cannot be paid for yet: slate, its price in coral, a pixel lower and with no lip. It still takes a
+   press, so the game can say what is missing. */
+.px-key-poor {
+  --hi: #404858;
+  --mid: #404858;
+  --lo: #303848;
+  --lite: #687888;
+  --lip: #303848;
+  --word: #101020;
+  color: #f8c8c0;
   translate: 0 var(--px);
   box-shadow:
     inset var(--px) var(--px) 0 var(--lite),
     0 calc(var(--px) * -1) 0 var(--ui-ink),
     0 var(--px) 0 var(--ui-ink),
     calc(var(--px) * -1) 0 0 var(--ui-ink),
-    var(--px) 0 0 var(--ui-ink);
+    var(--px) 0 0 var(--ui-ink),
+    var(--ring);
 }
-/* The one the keyboard is on: a white ring round the ink. */
-.px-key:focus-visible {
-  outline: var(--px) solid var(--ui-white);
-  outline-offset: calc(var(--px) * 2);
-}
-/* Not to be pressed: one flat band of stone. */
-.px-key:disabled {
-  background: #b8b0a0;
-  color: #686058;
-  text-shadow: none;
+/* Recharging: sunk and dark, and its own colour fills it from the left as `--done` goes from 0 to 1. */
+.px-key-wait {
+  position: relative;
+  isolation: isolate;
+  background: var(--empty);
+  translate: 0 var(--px);
   box-shadow:
-    inset var(--px) var(--px) 0 #c8c0b0,
-    inset calc(var(--px) * -1) calc(var(--px) * -2) 0 #988878,
+    inset 0 var(--px) 0 var(--ui-ink),
     0 calc(var(--px) * -1) 0 var(--ui-ink),
-    0 calc(var(--px) * 2) 0 var(--ui-ink),
+    0 var(--px) 0 var(--ui-ink),
     calc(var(--px) * -1) 0 0 var(--ui-ink),
-    var(--px) 0 0 var(--ui-ink);
-  cursor: default;
+    var(--px) 0 0 var(--ui-ink),
+    var(--ring);
+}
+.px-key-wait::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--px) 0 0;
+  background: var(--mid);
+  transform: scaleX(var(--done, 0));
+  transform-origin: left;
 }
 
 /* ---- Paper: what is read. ----
@@ -238,7 +297,7 @@
 }
 /* Hot is a warning. */
 .px-metal-hot {
-  --metal: #f8f0b0 0 0.2em, #f8a040 0.2em 0.4em, #f84830 0.4em 0.6em, #b01828 0.6em;
+  --metal: #f8f0b0 0 0.2em, #f8a040 0.2em 0.4em, #f84830 0.4em 0.6em, #d02838 0.6em;
 }
 
 /* ---- Ink round words with no box behind them. ---- */
