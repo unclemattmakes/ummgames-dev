@@ -1,0 +1,73 @@
+/**
+ * `umm-dev pixel-font`: its settings, its arguments and how it fails. The build itself needs Python
+ * with fonttools: pixel-font.slow.test.mjs.
+ */
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, describe, expect, it } from 'vitest'
+import { fontArgs, PIXEL_FONT_DEFAULTS, pythonExe, slugOf } from '../../src/pixel/font.mjs'
+
+const BIN = fileURLToPath(new URL('../../bin/umm-dev.mjs', import.meta.url))
+const game = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-pixel-font-'))
+fs.writeFileSync(path.join(game, 'package.json'), '{"name":"my-game"}')
+afterAll(() => fs.rmSync(game, { recursive: true, force: true }))
+
+/** @param {string[]} args @param {Record<string, string>} [env] */
+const umm = (args, env = {}) =>
+  spawnSync(process.execPath, [BIN, 'pixel-font', ...args], {
+    cwd: game,
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  })
+
+describe('pixel-font', () => {
+  it('names files after the family', () => {
+    expect(slugOf('Toy')).toBe('toy')
+    expect(slugOf('Toy Box 2!')).toBe('toy-box-2')
+    expect(() => slugOf('★')).toThrow(/letter or a digit/)
+  })
+
+  it('hands over absolute paths, and only the drawings the game has', () => {
+    const root = path.resolve('/game')
+    expect(fontArgs({ root, ...PIXEL_FONT_DEFAULTS })).toEqual([
+      '--family=Pixel',
+      '--slug=pixel',
+      `--out=${path.join(root, 'src/ui/fonts')}`,
+    ])
+    expect(
+      fontArgs({
+        root,
+        family: 'Toy',
+        out: 'fonts',
+        bold: 'art/b.txt',
+        sheet: 's.png',
+        text: ['-1'],
+      }),
+    ).toEqual([
+      '--family=Toy',
+      '--slug=toy',
+      `--out=${path.join(root, 'fonts')}`,
+      `--bold=${path.join(root, 'art/b.txt')}`,
+      `--sheet=${path.join(root, 's.png')}`,
+      '--text=-1',
+    ])
+  })
+
+  it('runs the Python it is told to', () => {
+    expect(pythonExe({}, 'win32')).toBe('python')
+    expect(pythonExe({}, 'linux')).toBe('python3')
+    expect(pythonExe({ PYTHON_EXE: '/opt/py' }, 'linux')).toBe('/opt/py')
+  })
+
+  it('says what is missing without Python, and exits 2 on a mistyped option', () => {
+    const none = umm([], { PYTHON_EXE: path.join(game, 'no-python') })
+    expect(none.status).toBe(1)
+    expect(none.stderr).toContain('PYTHON_EXE')
+    const typo = umm(['--famly', 'Toy'])
+    expect(typo.status).toBe(2)
+    expect(typo.stderr).toContain('usage: umm-dev pixel-font')
+  })
+})

@@ -57,6 +57,7 @@ For each tool, there are three steps:
 | Worktree setup and removal scripts | `umm-dev worktree hydrate` / `remove` | `worktree` ([agent.md](agent.md)) |
 | Markdown merge resolvers | `umm-dev merge driver` | `.gitattributes` ([agent.md](agent.md)) |
 | Hooks: em-dash checks, size budgets, denylists | `umm-dev guard` | `guard` ([guard.md](guard.md)) |
+| A pixel font builder | `umm-dev pixel-font` | `pixelFont` ([pixel-ui.md](pixel-ui.md)) |
 | A loudness meter | `umm-dev loudness`, or `@ummgames/dev/audio` | `loudness` ([audio.md](audio.md)) |
 
 **Keep the game's data.** Shot lists, edit lists, store recipes, cover templates and denylist

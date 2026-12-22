@@ -25,6 +25,12 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 | `headers({ immutableAssets: true })` does not name a hashed file that another `enforce: 'post'` plugin listed after it writes, so that file keeps the default revalidating cache | List `headers()` after that plugin |
 | `licences`: the error suggests a fallback file even when the missing piece is the package's `license` field; an `include` entry that is not at `node_modules/<name>` gives a raw `ENOENT` (pnpm transitive dependencies) | Add the package as a direct dependency, or give it a fallback licence file |
 
+## Pixel UI
+
+| Issue | Workaround |
+|---|---|
+| In the small face's bold, `…` reads as a line and `#` as a block: doubling each pixel fills their gaps | Use weight 400 for them, or draw them in a file and pass it with `--bold` |
+
 ## Agent kit and guards
 
 | Issue | Workaround |

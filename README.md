@@ -51,7 +51,8 @@ public, so installing needs no credentials.
 - **Copied runtime code.** Code that ships inside a game lives in `runtime/`: the splash, the dev
   palette and perf HUD, three.js draw-call merging, the gamepad profiles and stick shaping, the pure core of a procedural music
   sequencer (pitch, form, conductor, step clock) and its instruments, a sim's seeded random
-  numbers, deterministic math and fixed step, a social kernel, a site Worker's security headers, the core of a
+  numbers, deterministic math and fixed step, a social kernel, a pixel UI's size, pictures and
+  finishes ([docs/pixel-ui.md](docs/pixel-ui.md)), a site Worker's security headers, the core of a
   leaderboard server ([docs/board.md](docs/board.md)), a web portal's SDK adapter
   ([docs/portal.md](docs/portal.md)), an Electron shell for Steam, with optional Steamworks ([docs/desktop.md](docs/desktop.md)).
   - `umm-dev copy <path>` writes one of those files into the game. Line 1 is a header naming this
@@ -72,6 +73,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev loudness` | Meter audio: integrated LUFS, true peak, momentary max, checked against a target | [audio](docs/audio.md) |
 | `umm-dev gltf` | Shrink GLB files in place: dedup, weld, prune, meshopt. Never joins meshes, so node extras survive | [gltf](docs/gltf.md) |
 | `umm-dev blender` | Run a Python script in headless Blender; fail unless it reports what it built, since Blender exits 0 after a script error | [blender](docs/blender.md) |
+| `umm-dev pixel-font` | Build a game's two pixel faces, three woff2 files, from text drawings; a game lays its own letters over the kit's | [pixel-ui](docs/pixel-ui.md) |
 | `umm-dev portal` | Check a portal build in Chrome: the upload rules, other hosts, missing files, sockets, load time, SDK call order, and the game's own play steps | [portal](docs/portal.md) |
 | `umm-dev making-of` | Check a making-of site in a real browser: shoot each toy, fail on a blank toy, a console error or an element past the screen's edge | [making-of](docs/making-of.md) |
 | `umm-dev copy` | Copy a `runtime/` file or folder into the game, stamped with its version and hash | [runtime](docs/runtime.md) |
@@ -117,6 +119,7 @@ Each section's keys and defaults are in a "Config" table on its area's page:
 | `desktop` | `desktop check` | [desktop.md](docs/desktop.md) |
 | `steam` | `steam upload` | [steam.md](docs/steam.md) |
 | `tapes` | `tapes` | [tapes.md](docs/tapes.md) |
+| `pixelFont` | `pixel-font` | [pixel-ui.md](docs/pixel-ui.md) |
 
 The root is the nearest folder at or above the working directory that holds a `package.json`, so
 commands work from a subfolder or from a git worktree. A section merges over the defaults one

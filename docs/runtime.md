@@ -3,7 +3,7 @@
 Code that ships inside a game's build lives in `runtime/`, as TypeScript: the perf HUD, the dev
 command bar, the gamepad profiles and stick shaping, the loading splash, the pure core of a
 procedural music sequencer and its instruments, a sim's seeded random numbers, deterministic math
-and fixed step, a social kernel (trust, closeness and gossip between agents), a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, the security headers a site Worker sends, a web portal's SDK adapter, and an Electron shell for Steam. It is
+and fixed step, a social kernel (trust, closeness and gossip between agents), a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, a pixel UI's size, pictures and finishes, the security headers a site Worker sends, a web portal's SDK adapter, and an Electron shell for Steam. It is
 **copied**, not linked. `umm-dev copy` writes a file into the game with a header on line 1, and from then on
 the copy is the game's to change. `umm-dev drift` reports how far each copy has moved from the
 version it came from, and how far the installed version has moved since. Reach for it when a game
@@ -1369,6 +1369,12 @@ them. They have their own page: [tapes.md](tapes.md).
 
 A making-of site's toy host, its controls, a 2D canvas, what a page's script calls, and a base
 stylesheet with tokens a game overrides. It has its own page: [making-of.md](making-of.md).
+
+## `runtime/ui/`
+
+A 16-bit console game's UI: `pixel.ts` sets the UI's pixel to a whole number of the screen's,
+`pixel-grid.ts` draws pictures written as letters, and `pixel-ui.css` holds the gauge, key, paper
+and metal type. Each imports nothing. See [pixel-ui.md](pixel-ui.md).
 
 ## Config: `runtime`
 

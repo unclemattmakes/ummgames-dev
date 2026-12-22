@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.32.0 (2026-12-22)
+
+A 16-bit console game's UI: one pixel size, two drawn faces, and the finishes, so no game keeps a
+drifting copy.
+
+- **New: `umm-dev pixel-font`**. Builds a game's two pixel faces, three woff2 files, from drawings
+  in text files. `--family Toy` names them `Toy Small` and `Toy Tall`. A game's own drawings are
+  laid over the kit's (`--small`, `--bold`, `--tall`), so a game that needs one more sign draws one
+  sign. `--sheet` draws every face on one picture. New config section `pixelFont`. It needs Python
+  with fonttools and brotli.
+- **New: `runtime/ui/pixel.ts`**. `pixelSize` picks the UI's pixel for a window, always a whole
+  number of the screen's. `setPixels` keeps it on the page as `--px`, with `--pz` and `--pi` for a
+  panel that is scaled up whole, and tells the game each time.
+- **New: `runtime/ui/pixel-grid.ts`**. Pictures written as letters, drawn as crisp SVG: markup, a
+  background, or a set of `--art-<name>` variables. `gridFaults` is for a game's test. The pictures
+  and the palette stay in the game.
+- **New: `runtime/ui/pixel-ui.css`**. The gauge, key, paper and metal type as classes, all on
+  `--px`. The gauge's gunmetal is inside the file, so there is no picture to copy.
+- **Why:** three games had copied these by hand within two days, and the copies had begun to
+  differ. The letters were the same in all three; what had changed is taken here: a bold m and w
+  that are drawn, not doubled (they read as a block), eight signs, and the smallest pixel for a
+  window with no size yet.
+- **Decided: the finishes are classes, not variables.** A variable made of `--px` keeps the pixel of
+  the element that set it, so a zoomed panel would draw its frames at the page's size. The
+  alternative was a set of variables each game lists its own selectors against.
+- **Decided: a game's trim stays in the game.** The strip along a plate, the plate itself, the
+  pictures, the palette and any key colour past blue, yellow and red are not here.
+- **Decided: the font builder stays Python,** run by the linked command. fonttools writes the font,
+  and a second writer in JavaScript would be new code to trust. Only a game that rebuilds its faces
+  needs Python; the woff2 files are committed.
+- **Docs:** [docs/pixel-ui.md](docs/pixel-ui.md).
+- **To take it:** nothing changes for a game that does not want it. A game with its own copies
+  follows docs/pixel-ui.md, "Moving a game off its own copies".
+
 ## 0.31.0 (2026-12-20)
 
 The headless Blender runner, so no game keeps a copy.

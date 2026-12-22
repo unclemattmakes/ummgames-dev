@@ -1,0 +1,267 @@
+/* The finishes of a 16-bit console game's UI, drawn in the UI's own pixel, `--px` (pixel.ts):
+   a gauge, a key, paper and metal type. docs/pixel-ui.md in the kit shows each and says how a game
+   wires them. Load this before the game's own sheets: every rule is one class, so theirs win.
+
+   - Everything is a whole number of `--px`. 1em is ten of them at `--t1`, so 0.1em is one pixel. The
+     small face is only ever set at `--t1` and the tall one (capitals only) at `--t2` or `--t3`. Never
+     set another font size: a drawn letter then falls between the screen's pixels.
+   - Nothing is rounded, slanted, blurred or softly shaded. A corner is cut by a pixel: a box-shadow
+     moved a pixel each of the four ways leaves the corner out.
+   - Every colour is one the console could make: five bits a channel, so a multiple of 8.
+
+   The recipes are classes, not variables, because a variable made of `--px` keeps the pixel of the
+   element that set it, and a zoomed panel (`px-zoom`) has a pixel of its own.
+
+   A game's own trim is not here: its faces' names (`--f1`, `--f2`), its plate and the strip along it,
+   its pictures, and any key colour but the three below. */
+
+:where(:root) {
+  --px: 2px;
+  /* The game names its faces: `--f1: "Toy Small", monospace` and `--f2: "Toy Tall", monospace`. */
+  --f1: ui-monospace, monospace;
+  --f2: ui-monospace, monospace;
+  --ui-ink: #101020;
+  --ui-white: #f8f8f8;
+  /* What is read: type, paper, its white edge and its shaded one. */
+  --ui-char: #181828;
+  --ui-paper: #f8f0e0;
+  --ui-paper-lip: #c8b898;
+  /* What is glanced at: a gauge's rim, and the dark line inside it. */
+  --ui-rim: #8898a8;
+  --ui-well: #182028;
+}
+/* The three sizes of type, worked out again where the pixel changes. */
+:where(:root, .px-zoom) {
+  --t1: calc(var(--px) * 10);
+  --t2: calc(var(--px) * 20);
+  --t3: calc(var(--px) * 40);
+}
+/* A panel laid out for a pixel of 2 and scaled up whole on a bigger screen, so its lines break in the
+   same places. A media query inside it still measures the window, not the panel. */
+.px-zoom {
+  --px: var(--pi, 2px);
+  zoom: var(--pz, 1);
+  font-size: var(--t1);
+}
+
+/* On the HUD's root: the small face, and no slanted or smeared copy of a drawn letter. */
+.px-type {
+  font: 400 var(--t1) / 1 var(--f1);
+  font-synthesis: none;
+  letter-spacing: 0;
+}
+/* A heading or a number, in the tall face. */
+.px-tall {
+  font: 400 var(--t2) / 0.8 var(--f2);
+}
+/* A picture from pixel-grid.ts, a pixel to a pixel. */
+.px-art {
+  display: block;
+  flex: none;
+  width: calc(var(--px) * var(--w));
+  height: calc(var(--px) * var(--h));
+}
+
+/* ---- A gauge: what is glanced at over the game. ----
+   Gunmetal falling to dark in dithered steps, a dark line inside, a steel rim, ink round it. The
+   picture is 4 by 48 pixels and carries on in its last colour below. It reaches two pixels outside
+   its box. */
+.px-gauge {
+  --window:
+    url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAwBAMAAADENMb2AAAAD1BMVEVQYHBIUGBASFAwQEgoMDishG2jAAAATElEQVR42m3KIRaAMBDE0OzsCFCdI3D/0xVZh4AHhoioD3cBKlThQRXO816bgkBETIfW8qC1HMQU6dp00PtnfOKBT14jUNDEwff/zAVxew9aJbH14gAAAABJRU5ErkJggg==")
+    0 0 / calc(var(--px) * 4) auto repeat-x #283038;
+  background: var(--window);
+  image-rendering: pixelated;
+  color: var(--ui-white);
+  text-shadow: var(--px) var(--px) 0 var(--ui-ink);
+  box-shadow:
+    inset 0 0 0 var(--px) var(--ui-well),
+    0 calc(var(--px) * -1) 0 var(--ui-rim),
+    0 var(--px) 0 var(--ui-rim),
+    calc(var(--px) * -1) 0 0 var(--ui-rim),
+    var(--px) 0 0 var(--ui-rim),
+    0 0 0 var(--px) var(--ui-ink),
+    0 calc(var(--px) * -2) 0 var(--ui-ink),
+    0 calc(var(--px) * 2) 0 var(--ui-ink),
+    calc(var(--px) * -2) 0 0 var(--ui-ink),
+    calc(var(--px) * 2) 0 0 var(--ui-ink);
+}
+/* The same with a rivet in each corner, for a gauge at least twelve pixels each way. */
+.px-gauge-riveted {
+  --rivet: linear-gradient(#a8b8c8, #a8b8c8);
+  background:
+    var(--rivet) left calc(var(--px) * 2) top calc(var(--px) * 2) / var(--px) var(--px) no-repeat,
+    var(--rivet) right calc(var(--px) * 2) top calc(var(--px) * 2) / var(--px) var(--px) no-repeat,
+    var(--rivet) left calc(var(--px) * 2) bottom calc(var(--px) * 2) / var(--px) var(--px) no-repeat,
+    var(--rivet) right calc(var(--px) * 2) bottom calc(var(--px) * 2) / var(--px) var(--px)
+    no-repeat,
+    var(--window);
+}
+
+/* ---- A key: what is pressed. ----
+   Three flat bands (`--hi`, `--mid`, `--lo`), lit along its top and left (`--lite`), shaded along its
+   foot (`--lip`), with its word's shadow in `--word`. A game's own colour sets those six on the key. */
+.px-key {
+  --hi: #70b0f0;
+  --mid: #5898e0;
+  --lo: #4880c8;
+  --lite: #b0d8f8;
+  --lip: #284888;
+  --word: #203870;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--hi) 0 34%, var(--mid) 34% 70%, var(--lo) 70%);
+  color: var(--ui-white);
+  text-shadow: var(--px) var(--px) 0 var(--word);
+  box-shadow:
+    inset var(--px) var(--px) 0 var(--lite),
+    inset calc(var(--px) * -1) calc(var(--px) * -2) 0 var(--lip),
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    0 calc(var(--px) * 2) 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    var(--px) 0 0 var(--ui-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The bands' edges on the pixel grid too, whatever the key's height, where the browser can round. */
+@supports (background: linear-gradient(red round(34%, 2px), red 0)) {
+  .px-key {
+    background: linear-gradient(
+      var(--hi) 0 round(34%, var(--px)),
+      var(--mid) 0 round(70%, var(--px)),
+      var(--lo) 0
+    );
+  }
+}
+/* Yellow is the way on: one a screen. */
+.px-key-go {
+  --hi: #f8f080;
+  --mid: #f8d820;
+  --lo: #f8b000;
+  --lite: #f8f8f0;
+  --lip: #c06800;
+  --word: #f8e878;
+  color: var(--ui-char);
+}
+/* Red shuts, or cannot be undone. */
+.px-key-stop {
+  --hi: #f87080;
+  --mid: #e03850;
+  --lo: #b82040;
+  --lite: #f8c0c0;
+  --lip: #680828;
+  --word: #580020;
+}
+@media (hover: hover) {
+  .px-key:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+}
+/* Pressed: down a pixel, and the lip is gone. */
+.px-key:active:not(:disabled) {
+  translate: 0 var(--px);
+  box-shadow:
+    inset var(--px) var(--px) 0 var(--lite),
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    0 var(--px) 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    var(--px) 0 0 var(--ui-ink);
+}
+/* The one the keyboard is on: a white ring round the ink. */
+.px-key:focus-visible {
+  outline: var(--px) solid var(--ui-white);
+  outline-offset: calc(var(--px) * 2);
+}
+/* Not to be pressed: one flat band of stone. */
+.px-key:disabled {
+  background: #b8b0a0;
+  color: #686058;
+  text-shadow: none;
+  box-shadow:
+    inset var(--px) var(--px) 0 #c8c0b0,
+    inset calc(var(--px) * -1) calc(var(--px) * -2) 0 #988878,
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    0 calc(var(--px) * 2) 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    var(--px) 0 0 var(--ui-ink);
+  cursor: default;
+}
+
+/* ---- Paper: what is read. ----
+   Cream, a white edge along its top and left, a tan one along its foot, charcoal round it. */
+.px-paper {
+  background: var(--ui-paper);
+  color: var(--ui-char);
+  text-shadow: none;
+  box-shadow:
+    inset var(--px) var(--px) 0 var(--ui-white),
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ui-paper-lip),
+    0 calc(var(--px) * -1) 0 var(--ui-char),
+    0 calc(var(--px) * 2) 0 var(--ui-char),
+    calc(var(--px) * -1) 0 0 var(--ui-char),
+    var(--px) 0 0 var(--ui-char);
+}
+/* A whole screen's sheet: a line two thick, and a hard drop. */
+.px-paper-raised {
+  box-shadow:
+    inset var(--px) var(--px) 0 var(--ui-white),
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ui-paper-lip),
+    0 0 0 var(--px) var(--ui-char),
+    0 calc(var(--px) * -2) 0 var(--ui-char),
+    0 calc(var(--px) * 2) 0 var(--ui-char),
+    calc(var(--px) * -2) 0 0 var(--ui-char),
+    calc(var(--px) * 2) 0 0 var(--ui-char),
+    0 calc(var(--px) * 3) 0 var(--px) var(--ui-ink),
+    0 calc(var(--px) * 4) 0 var(--ui-ink);
+}
+
+/* ---- Metal type: the big words and numbers over the game. ----
+   Flat bands clipped to the letters, and again on each line. For the tall face at `--t2` or `--t3`: a
+   line is 0.8em, 16 rows of it, so a band's edge at a multiple of 0.05em is on a row. Gold is what is
+   won; a game's own metal sets `--metal`. */
+.px-metal {
+  --metal: #f8f8f0 0 0.2em, #f8e838 0.2em 0.4em, #f8b000 0.4em 0.6em, #d06000 0.6em;
+  display: inline-block;
+  font: 400 var(--t2) / 0.8 var(--f2);
+  background: linear-gradient(var(--metal)) 0 0 / 100% 0.8em content-box;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+.px-metal-big {
+  font-size: var(--t3);
+}
+/* Steel is what is counted. */
+.px-metal-steel {
+  --metal: #f8f8f8 0 0.35em, #c8d8e8 0.35em 0.55em, #90a0b0 0.55em;
+}
+/* Hot is a warning. */
+.px-metal-hot {
+  --metal: #f8f0b0 0 0.2em, #f8a040 0.2em 0.4em, #f84830 0.4em 0.6em, #b01828 0.6em;
+}
+
+/* ---- Ink round words with no box behind them. ---- */
+
+/* Round metal, whose letters have no shadow of their own: put it on the metal, or on what holds it. */
+.px-inked {
+  filter: drop-shadow(var(--px) 0 0 var(--ui-ink))
+    drop-shadow(calc(var(--px) * -1) 0 0 var(--ui-ink)) drop-shadow(0 var(--px) 0 var(--ui-ink))
+    drop-shadow(0 calc(var(--px) * -1) 0 var(--ui-ink)) drop-shadow(0 var(--px) 0 var(--ui-ink));
+}
+/* Round plain words, all the way, and a pixel more under them. A shadow costs less than a filter. */
+.px-outlined {
+  color: var(--ui-white);
+  text-shadow:
+    var(--px) 0 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    0 var(--px) 0 var(--ui-ink),
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    var(--px) var(--px) 0 var(--ui-ink),
+    calc(var(--px) * -1) var(--px) 0 var(--ui-ink),
+    var(--px) calc(var(--px) * -1) 0 var(--ui-ink),
+    calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ui-ink),
+    0 calc(var(--px) * 2) 0 var(--ui-ink),
+    var(--px) calc(var(--px) * 2) 0 var(--ui-ink),
+    calc(var(--px) * -1) calc(var(--px) * 2) 0 var(--ui-ink);
+}
