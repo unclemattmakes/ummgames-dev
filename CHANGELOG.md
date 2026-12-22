@@ -25,15 +25,16 @@ drifting copy.
   window with no size yet.
 - **Changed from the games' copies, after a review as an art director would give it:** the blue and
   red keys are deeper, so a white word on them has 4.5 to 1 (it had 2.8 on blue). The focus ring has
-  ink on both sides, since a white one vanished on a pale ground. Hover lights the whole edge, where it
-  was a tenth brighter. A pressed key is shaded along its top. A disabled key is a flat plate with a
+  ink on both sides, since a white one vanished on a pale ground. Under the pointer a key grows
+  a pixel at its top, where it was a tenth brighter. A pressed key is shaded along its top. A disabled key is a flat plate with a
   darker word. The hot metal's foot is brighter. The bold of M, W and `# … " & @ % * °` is drawn, and
   the tall 8 has a waist, so it is not a B.
-- **Declined from that review:** ink-free or spaced-out outlined words (a wider letter breaks a game's
-  layout; use bold), a new bold m and w (the ones offered did not read as letters), one light from
-  straight above (keys and paper already share one, from the top left), dither and a white line on a
-  recharging key (dither hides the word), and an amber word on a key that cannot be paid for (yellow
-  is the way on).
+- **Declined from that review:** spaced-out outlined words (a wider letter breaks a game's layout; use
+  bold), a new bold m and w (the ones offered did not read as letters), one light from straight above
+  (keys and paper already share one, from the top left), dither or a white line on a recharging key
+  (they cross the word), its fill as a strip along the foot (three pixels are hard to read at a
+  glance), an amber word on a key that cannot be paid for (yellow is the way on), and cut corners
+  (every frame has them).
 - **Decided: the finishes are classes, not variables.** A variable made of `--px` keeps the pixel of
   the element that set it, so a zoomed panel would draw its frames at the page's size. The
   alternative was a set of variables each game lists its own selectors against.

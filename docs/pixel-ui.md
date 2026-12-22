@@ -258,7 +258,7 @@ for (const [name, rows] of Object.entries(ART))
 | `px-outlined` | Ink round plain words. Cheaper than `px-inked`, which is a filter. |
 
 **A frame reaches outside its box.** A gauge and a raised paper by 2 pixels, a key and a paper by 1
-(2 at the foot), a key's focus ring and a raised paper's drop by 4. Leave a gap for it.
+(2 at the foot, and at the top under the pointer), a key's focus ring and a raised paper's drop by 4. Leave a gap for it.
 
 ### A key's states
 
@@ -268,11 +268,11 @@ together, run `umm-dev pixel-font --specimen captures/pixel-ui.html` and open th
 | State | How it comes | How it looks |
 |---|---|---|
 | Rest | | Three bands, lit along the top and left, a lip along the foot |
-| Hover | the pointer | Lit along all four sides, no lip, two bands |
+| Hover | the pointer | A pixel taller at the top, which is lit two deep; two bands |
 | Pressed | the press | Down a pixel, no lip, shaded along its top |
 | Focus | the keyboard | A white ring between two of ink, so it shows on any ground |
 | Disabled | `disabled` | A flat plate of stone, no lip |
-| Cannot be paid for yet | `px-key-poor` | Slate, its words in coral, a pixel lower, no lip. It still takes a press, so the game can say what is missing |
+| Cannot be paid for yet | `px-key-poor` | Slate, its words in coral, its own colour along the top, a pixel lower, no lip. It still takes a press, so the game can say what is missing |
 | Recharging | `px-key-wait`, with `--done` from 0 to 1 | Sunk and dark, and the key's own colour fills it from the left |
 
 `px-key-wait` draws its fill in `::before`, and moves it by `transform` only. While the fill moves, its

@@ -256,12 +256,13 @@ describe('pixel-ui.css', () => {
       ['blue', key, white],
       ['go', { ...key, ...rule('.px-key-go') }, char],
       ['stop', { ...key, ...rule('.px-key-stop') }, white],
-      ['poor', { ...rule('.px-key-poor'), '--empty': '#303848' }, rule('.px-key-poor').color],
     ]))
       for (const band of ['--mid', '--lo', '--empty'])
         expect(contrast(word ?? '', set[band] ?? ''), `${name} ${band}`).toBeGreaterThan(4.5)
-    const off = rule('.px-key:disabled')
-    expect(contrast(off.color ?? '', off.background ?? '')).toBeGreaterThan(4.5)
+    for (const plate of ['.px-key:disabled', '.px-key-poor']) {
+      const { color = '', background = '' } = rule(plate)
+      expect(contrast(color, background), plate).toBeGreaterThan(4.5)
+    }
   })
 
   it('styles only its own classes, so a game loads it with nothing changed', () => {

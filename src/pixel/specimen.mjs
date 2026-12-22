@@ -84,7 +84,7 @@ const SMALL = [
   'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
   'abcdefghijklmnopqrstuvwxyz',
   '0123456789 .,:;!? \'" + - / ( ) $ % & # @ * × ° …',
-  '→ ← ↑ ↓ ★ ◆ ▲ ▼ ■ ● ○ ✓ · • – —',
+  '→ ← ↑ ↓ ★ ◆ ▲ ▼ ■ ● ○ ✓ · • – \u2014',
   'The band needs a drum: 3 of 13 found, 50% off.',
   "Wait… you've won #1! Illness, millimetre, Warm mammoth.",
 ]

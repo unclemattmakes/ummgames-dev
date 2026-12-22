@@ -159,16 +159,21 @@
   --word: #500018;
   --empty: #600820;
 }
-/* Under the pointer: lit along all four sides, and the top band runs down into the middle one. */
+/* Under the pointer: a pixel taller at its top, which is lit two deep, and the foot's band is gone. The
+   key itself stays put, so a pointer on its edge does not flicker. */
 @media (hover: hover) {
   .px-key:hover:not(:disabled) {
     --lo: var(--mid);
     box-shadow:
-      inset 0 0 0 var(--px) var(--lite),
-      0 calc(var(--px) * -1) 0 var(--ui-ink),
-      0 calc(var(--px) * 2) 0 var(--ui-ink),
-      calc(var(--px) * -1) 0 0 var(--ui-ink),
+      inset var(--px) var(--px) 0 var(--lite),
+      inset calc(var(--px) * -1) calc(var(--px) * -2) 0 var(--lip),
+      0 calc(var(--px) * -1) 0 var(--lite),
       var(--px) 0 0 var(--ui-ink),
+      calc(var(--px) * -1) 0 0 var(--ui-ink),
+      var(--px) calc(var(--px) * -1) 0 var(--ui-ink),
+      calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ui-ink),
+      0 calc(var(--px) * -2) 0 var(--ui-ink),
+      0 calc(var(--px) * 2) 0 var(--ui-ink),
       var(--ring);
   }
 }
@@ -203,19 +208,15 @@
     var(--ring);
   cursor: default;
 }
-/* Cannot be paid for yet: slate, its price in coral, a pixel lower and with no lip. It still takes a
-   press, so the game can say what is missing. */
+/* Cannot be paid for yet: slate, its price in coral, a pixel lower and with no lip, and its own colour
+   left along the top. It still takes a press, so the game can say what is missing. */
 .px-key-poor {
-  --hi: #404858;
-  --mid: #404858;
-  --lo: #303848;
-  --lite: #687888;
-  --lip: #303848;
-  --word: #101020;
+  background: #404858;
   color: #f8c8c0;
+  text-shadow: var(--px) var(--px) 0 var(--ui-ink);
   translate: 0 var(--px);
   box-shadow:
-    inset var(--px) var(--px) 0 var(--lite),
+    inset 0 calc(var(--px) * 2) 0 var(--mid),
     0 calc(var(--px) * -1) 0 var(--ui-ink),
     0 var(--px) 0 var(--ui-ink),
     calc(var(--px) * -1) 0 0 var(--ui-ink),
