@@ -87,7 +87,7 @@ describe('a suite in the pool', () => {
     fs.writeFileSync(path.join(pool, 'runs', `${process.pid}.json`), body)
     const r = suite({ settings: { slots: 2, share: 2, waitSeconds: 1 } })
     expect(r.workers).toBe(1)
-    expect(r.stderr).toContain('all 2 workers are in use')
+    expect(r.stderr).toContain('2 of 2 workers are in use')
   })
 
   it('asks for one worker to run one file', () => {

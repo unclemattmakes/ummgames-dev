@@ -48,6 +48,14 @@ drifting copy.
 - **To take it:** nothing changes for a game that does not want it. A game with its own copies
   follows docs/pixel-ui.md, "Moving a game off its own copies".
 
+## 0.33.1 (2026-12-22)
+
+- **Fixed: a long suite stuck on one worker.** A suite that found one slot free took it at once, and
+  a suite's number of workers is fixed once it starts. On the first day a run of 1,400 tests did that
+  11 seconds before four slots came free. A suite now waits up to `waitSeconds` for two slots before it
+  settles for less. One that asks for a single worker still starts at once.
+- **To take it:** nothing to change in a game.
+
 ## 0.33.0 (2026-12-22)
 
 Test suites share the CPU, so parallel sessions stop starving each other.

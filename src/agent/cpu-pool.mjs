@@ -9,8 +9,8 @@
  * the machine is busy.
  *
  * Rules it keeps:
- * - Nobody is stalled. With no slot free a suite waits `waitSeconds`, then starts with one worker
- *   anyway. The pool may go over its size by that much, on purpose.
+ * - Nobody is stalled. With fewer than two slots free a suite waits `waitSeconds`, then starts
+ *   with what there is, and with one worker if there is nothing. The pool may go over its size by that much, on purpose.
  * - Short of memory, a suite runs narrower. It never waits for memory.
  * - A failure here never fails a test run: the caller falls back to a plain cap.
  * - A dead run's slots come back by themselves: its pid is gone, or it stopped refreshing its
@@ -29,6 +29,8 @@ import path from 'node:path'
 import { stamp } from './lease.mjs'
 import { pidAlive, sleep } from './proc.mjs'
 
+/** A suite waits a little for this many workers: its number is fixed once it starts. */
+const FLOOR = 2
 /** How often a running suite refreshes its entry. */
 const BEAT_MS = 10_000
 /** An entry this long without a refresh is dead, whoever has its pid now. */
@@ -104,12 +106,14 @@ export function readSettings(dir) {
 }
 
 /**
- * How many workers a suite gets now. 0 means wait: every slot is taken.
- * @param {{ asked: number, used: number, freeMb: number, settings: PoolSettings }} o
+ * How many workers a suite gets now. 0 means wait: too few slots are free, and it is not `late`
+ * yet. A long suite that took the last slot would crawl on one worker to its end, though others
+ * often finish seconds later.
+ * @param {{ asked: number, used: number, freeMb: number, settings: PoolSettings, late?: boolean }} o
  */
-export function grant({ asked, used, freeMb, settings: s }) {
+export function grant({ asked, used, freeMb, settings: s, late = false }) {
   const free = s.slots - used
-  if (free < 1) return 0
+  if (!late && free < Math.min(asked, s.share, FLOOR)) return 0
   const byMemory = s.workerMb > 0 ? Math.floor((freeMb - s.keepFreeMb) / s.workerMb) : s.share
   return Math.max(1, Math.min(asked, s.share, free, byMemory))
 }
@@ -233,7 +237,7 @@ export class CpuPool {
       const got = await this.exclusive(() => {
         const used = this.runs().reduce((n, r) => n + (r.pid === process.pid ? 0 : r.workers), 0)
         const freeMb = this.freeMb()
-        const workers = grant({ asked, used, freeMb, settings }) || (late ? 1 : 0)
+        const workers = grant({ asked, used, freeMb, settings, late })
         if (workers === 0) return { workers, used, freeMb, body: '' }
         const body = JSON.stringify({
           name: o.name,

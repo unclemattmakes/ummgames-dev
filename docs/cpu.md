@@ -61,11 +61,13 @@ The least of these, and never less than one:
 - the slots that are free;
 - what fits in memory: free memory less `keepFreeMb`, divided by `workerMb`.
 
-**With no slot free** it waits up to `waitSeconds`, then starts with one worker. The pool then runs
-a little over its size, on purpose.
+**With fewer than two slots free** it waits up to `waitSeconds` for two, then starts with what there
+is. With nothing free it starts with one worker, and the pool runs a little over its size, on
+purpose. A suite that asks for one worker takes the last slot at once.
 
 **The number is fixed once a suite starts.** Vitest cannot add workers to a run, so a suite that
-started narrow stays narrow. That is why one suite may not take the whole pool.
+started narrow stays narrow. That is why one suite may not take the whole pool, and why a suite
+waits a little before it settles for one worker.
 
 **A watcher** (`vitest` with no `run`) books nothing, since it sits idle between runs. It is held to
 two workers. **A suite started by a suite** gets one.
@@ -88,7 +90,7 @@ sessions pick them up with their next suite.
 |---|---|---|
 | `slots` | the CPU's threads less 4, at least 2 | Workers for the whole machine |
 | `share` | half of `slots` | The most one suite may have |
-| `waitSeconds` | `60` | How long a suite waits for a slot before it starts with one worker |
+| `waitSeconds` | `60` | How long a suite waits for two slots before it starts with what is free |
 | `keepFreeMb` | `512` | Memory left alone when working out what fits |
 | `workerMb` | `350` | Memory one worker is taken to need. `0` ignores memory |
 
@@ -133,7 +135,7 @@ see "Troubleshooting".
 
 | Message or symptom | Cause | Fix |
 |---|---|---|
-| `CPU pool: all 8 workers are in use. Starting within 60s ...` | Other suites have every slot | Wait: it starts by itself |
+| `CPU pool: 7 of 8 workers are in use. Waiting up to 60s for two ...` | Other suites have the slots | Wait: it starts by itself |
 | A suite is slow and says `running on 1 worker` | It started while the pool was full or memory was short | `umm-dev cpu status` shows which. Let it finish, or start it again once the others are done |
 | A suite says nothing about the pool | Its kit is older than 0.33.0, or its config has no `cpuPool` | `pnpm update @ummgames/dev`, and see "Quick start" |
 | The machine is full, but `cpu status` shows few workers | Often a `chrome-headless-shell` drawing WebGL in software. Playwright's bare `chromium.launch()` starts one, and it has no GPU even under the GPU lease | Launch with `{ channel: 'chrome' }`, and check that `WEBGL_debug_renderer_info` does not name SwiftShader |

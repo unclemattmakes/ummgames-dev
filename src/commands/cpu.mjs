@@ -15,8 +15,8 @@ const HELP = `usage: umm-dev cpu status [--json]
     --json  the same as JSON
 
   Suites book their own workers when their Vitest config uses the kit's preset. There is
-  nothing to wrap and nothing to release. With every slot taken, a suite waits up to
-  waitSeconds (60), then starts with one worker.
+  nothing to wrap and nothing to release. With fewer than two slots free, a suite waits up to
+  waitSeconds (60), then starts with what is free, and at least one worker.
 
   The pool lives in UMM_CPU_DIR, else ~/.umm-dev/cpu: one per machine. settings.json there
   sets slots, share, waitSeconds, keepFreeMb and workerMb for this machine. Other env:
