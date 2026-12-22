@@ -38,6 +38,9 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
   `umm-dev gpu run --name <task> -- <cmd>`, one lease per run, never nested. `umm-dev gpu status`
   shows who holds the GPU. Never delete lease files by hand, and never set GPU_LEASE_DIR: the lease
   folder belongs to the machine.
+- Run test suites plainly (`vitest run`, the check script). They book their workers from the
+  machine's CPU pool by themselves; `umm-dev cpu status` shows who has them. Never set
+  VITEST_MAX_WORKERS or UMM_CPU_POOL=off to go faster: it takes the CPU from other sessions.
 - Never bypass a check to get green: no --no-verify, no new denylist allow entry, no weakened
   capture `expect`. Fix the cause, or stop and ask.
 - Remove worktrees with `umm-dev worktree remove <name>`, never with rm -rf. It refuses when work
@@ -66,6 +69,7 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
 | Never touch line 1 of a copy | `drift` finds copies by that header, and hashes everything after it. Without the header, the file is no longer a copy: drift cannot see it, and `copy` will refuse to update it. |
 | One file at a time, with `--to` | Without `--to`, a file lands at the default path. The game's own version stays where it was, so two adapters exist and only one is used. |
 | Wrap GPU work in `gpu run` | Two sessions measuring the GPU at once both get wrong numbers, and a capture can drop frames. The lease is machine-wide, so it also covers sessions in other repos. A `gpu run` inside another one waits on itself until its wait limit. |
+| Let suites book their own workers | Each Vitest run would otherwise start a worker for nearly every thread. Two at once starve each other, and slow tests hit their time limits and read as failures. See [cpu.md](cpu.md). |
 | Never bypass a check | The checks exist because something shipped broken once. A bypass hides the problem from the next session too, and CI runs the same check anyway. |
 | `worktree remove`, never `rm -rf` | A worktree can hold junctions into the main checkout (`node_modules`, `public`). A recursive delete can follow them. `remove` unlinks them first, and refuses when uncommitted work, an unreachable commit or a nested worktree would be lost. |
 | Dated decision IDs, not the next number | Parallel sessions each read their own copy of the log, so two take the same number and one renumbers later, through code, docs and commits that cannot change. Checking harder did not stop it: sessions following the procedure still clashed. A dated ID needs no look at the log. See [decisions.md](decisions.md). |

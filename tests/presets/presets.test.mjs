@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PERF_SPEC, perfConfig, playwrightConfig, resolveFlags } from '../../config/playwright.mjs'
-import { rootDir, vitestConfig } from '../../config/vitest.mjs'
+import { cpuPool, rootDir, vitestConfig } from '../../config/vitest.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 /** @param {string} f */
@@ -61,7 +61,12 @@ describe('tsconfig preset', () => {
 describe('vitestConfig', () => {
   it('defaults to node unit tests with an @ alias to src', () => {
     const c = vitestConfig({ root: '/game' })
-    expect(c.test).toEqual({ include: ['tests/unit/**/*.test.ts'], environment: 'node' })
+    expect(c.test).toEqual({
+      include: ['tests/unit/**/*.test.ts'],
+      environment: 'node',
+      globalSetup: [cpuPool],
+    })
+    expect(fs.existsSync(cpuPool)).toBe(true)
     expect(c.resolve.alias).toEqual({ '@': path.resolve('/game', 'src') })
   })
 
@@ -85,6 +90,7 @@ describe('vitestConfig', () => {
       include: ['test/**/*.spec.ts'],
       environment: 'happy-dom',
       testTimeout: 10_000,
+      globalSetup: [cpuPool],
     })
     expect(c.resolve).toEqual({
       alias: { '~': path.resolve('/game', 'app'), extra: '/x' },
@@ -92,6 +98,12 @@ describe('vitestConfig', () => {
     })
     expect(c.plugins).toEqual([])
     expect(vitestConfig({ alias: false }).resolve.alias).toEqual({})
+  })
+
+  it('keeps the game’s own globalSetup, after the CPU pool', () => {
+    const own = (/** @type {unknown} */ globalSetup) => vitestConfig({ test: { globalSetup } }).test
+    expect(own('./a.ts').globalSetup).toEqual([cpuPool, './a.ts'])
+    expect(own(['./a.ts', './b.ts']).globalSetup).toEqual([cpuPool, './a.ts', './b.ts'])
   })
 })
 

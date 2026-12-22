@@ -10,7 +10,7 @@ is there for the next. It covers:
 - **Portal builds:** a CrazyGames build checked against the upload rules, and an SDK adapter that
   plays on without the SDK.
 - **3D assets:** shrink GLB files, and read meshopt-compressed ones.
-- **Agent sessions:** share one GPU between parallel sessions.
+- **Agent sessions:** share one GPU, and the CPU's test workers, between parallel sessions.
 - **Configs:** start every game from one set of lint, type and test configs.
 
 ## Install
@@ -77,6 +77,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev copy` | Copy a `runtime/` file or folder into the game, stamped with its version and hash | [runtime](docs/runtime.md) |
 | `umm-dev drift` | Report how far each copy has moved, here and upstream (`--diff`, `--strict`) | [runtime](docs/runtime.md) |
 | `umm-dev gpu` | Share one GPU between parallel sessions on the machine: run, status, wait, release | [agent](docs/agent.md) |
+| `umm-dev cpu` | Show how the test suites running on the machine share its CPU: who has how many workers | [cpu](docs/cpu.md) |
 | `umm-dev worktree` | Hydrate a new git worktree, or remove one without following its links | [agent](docs/agent.md) |
 | `umm-dev merge` | Resolve markdown append and table-row conflicts, by hand or as a merge driver | [agent](docs/agent.md) |
 | `umm-dev guard` | Repo guards: em dashes, CLAUDE.md size, a path denylist, git hooks | [guard](docs/guard.md) |

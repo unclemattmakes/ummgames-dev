@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.33.0 (2026-12-22)
+
+Test suites share the CPU, so parallel sessions stop starving each other.
+
+- **New: the CPU pool.** Left alone, Vitest starts a worker for every CPU thread but one, and no
+  suite knows about the next. Now a suite books its workers from one pool per machine: the
+  machine's threads less four, and at most half of them for one suite. With every slot taken it
+  waits up to 60 s, then starts with one worker, so nobody queues behind a long run. Short of memory
+  it runs narrower.
+- **`vitestConfig` adds it** as the first `globalSetup`. A config that does not use the preset takes
+  `cpuPool` from `@ummgames/dev/vitest` and puts it in its own `globalSetup`.
+- **New: `umm-dev cpu status`** shows which suites are running and how many workers each has.
+- **A suite alone on the machine is slower than before**, since it no longer takes every thread.
+  `settings.json` in the pool's folder sets the numbers for one machine.
+- **Docs:** [docs/cpu.md](docs/cpu.md).
+- **To take it:** nothing to change in a game that uses `vitestConfig`. Do not set
+  `VITEST_MAX_WORKERS` in a session's environment: it overrides the command line.
+
 ## 0.32.0 (2026-12-22)
 
 The GPU lease no longer waits on a dead run whose pid Windows gave to another program.
