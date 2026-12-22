@@ -10,6 +10,9 @@
  * Unit tests in node, `tests/unit/**\/*.test.ts`, and an `@` alias to `<root>/src`. Every
  * option is the game's to change; `test` and `resolve` merge over the defaults a key at a time.
  * This file imports nothing from Vitest, so it works with whichever Vitest the game has.
+ *
+ * It also adds `cpuPool` to `globalSetup`, so a suite shares the machine's test workers with the
+ * suites of other sessions (docs/cpu.md).
  */
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,10 +29,18 @@ import { fileURLToPath } from 'node:url'
  * }} VitestPresetOptions
  * @typedef {{
  *   resolve: Record<string, unknown> & { alias: Record<string, string> },
- *   test: Record<string, unknown> & { include: string[], environment: string },
+ *   test: Record<string, unknown> & {
+ *     include: string[], environment: string, globalSetup: string[],
+ *   },
  *   [key: string]: unknown,
  * }} VitestPresetConfig
  */
+
+/**
+ * The setup file that books a suite's workers from the machine's CPU pool. The preset adds it; a
+ * config of its own takes it with `test: { globalSetup: [cpuPool] }`, at the root of the config.
+ */
+export const cpuPool = fileURLToPath(new URL('./vitest-pool.mjs', import.meta.url))
 
 /**
  * The folder a `root` names: a path, a folder URL, or a config file's own `import.meta.url`.
@@ -62,10 +73,12 @@ export function vitestConfig(options = {}) {
   const aliases = {}
   for (const [k, v] of Object.entries(alias || {})) aliases[k] = path.resolve(dir, v)
   const own = /** @type {Record<string, string> | undefined} */ (resolve.alias)
+  const setups = /** @type {string | string[] | undefined} */ (test.globalSetup) ?? []
   return {
     ...rest,
     resolve: { ...resolve, alias: { ...aliases, ...own } },
-    test: { include, environment, ...test },
+    // First in, so last out: the game's own teardown runs while the workers are still booked.
+    test: { include, environment, ...test, globalSetup: [cpuPool, ...[setups].flat()] },
   }
 }
 

@@ -1,8 +1,10 @@
 import { defineConfig } from 'vitest/config'
+import { cpuPool } from './config/vitest.mjs'
 
 export default defineConfig({
   test: {
     environment: 'node',
+    globalSetup: [cpuPool],
     projects: [
       {
         test: {

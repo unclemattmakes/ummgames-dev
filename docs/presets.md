@@ -158,13 +158,17 @@ nothing from Vitest, so it works with whichever Vitest the game has.
 | `include` | glob array | `['tests/unit/**/*.test.ts']` | `test.include`. |
 | `environment` | string | `'node'` | `test.environment`. |
 | `alias` | `{ name: path }`, or `false` | `{ '@': 'src' }` | Import aliases, each a path from `root`. `false` for none. |
-| `test` | object | | Merged over the preset's `test`, a key at a time. |
+| `test` | object | | Merged over the preset's `test`, a key at a time. A `globalSetup` is added after the preset's own. |
 | `resolve` | object | | Merged over the preset's `resolve`; its `alias` merges over the preset's aliases. |
 | anything else | | | Passed through (`plugins`, `define`). |
 
 **Overriding.** Pass the option, or the key inside `test`:
 `vitestConfig({ root: import.meta.url, test: { environment: 'jsdom', setupFiles: ['tests/setup.ts'] } })`.
 A key in `test` wins over the matching option.
+
+**Workers.** The preset's `globalSetup` is `cpuPool`, which books the suite's workers from a pool
+shared by every session on the machine. `maxWorkers`, in the config or on the command line, is then
+the most the suite asks for, not what it gets. See [cpu.md](cpu.md).
 
 ## Playwright: `@ummgames/dev/playwright`
 

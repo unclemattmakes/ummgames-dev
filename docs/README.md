@@ -20,6 +20,7 @@
 | Headers, 404, licences, app icon, the splash's markup and portrait | [build.md](build.md) | linked: `@ummgames/dev/vite`, `@ummgames/dev/testing` |
 | A web portal build (CrazyGames): build plugins, the SDK adapter, a fake portal for Playwright | [portal.md](portal.md) | linked: `@ummgames/dev/vite`, `fakePortal` in `@ummgames/dev/testing`; copied: `runtime/portal/` |
 | GPU lease, worktrees, merge drivers | [agent.md](agent.md) | linked: `umm-dev gpu`, `worktree`, `merge` |
+| Test suites from parallel sessions sharing one CPU | [cpu.md](cpu.md) | linked: `cpuPool` in `@ummgames/dev/vitest`, `umm-dev cpu` |
 | Repo guards and git hooks | [guard.md](guard.md) | linked: `umm-dev guard` |
 | Decision IDs parallel sessions cannot both take, and a check of the log and its citations | [decisions.md](decisions.md) | linked: `umm-dev decisions` |
 | Answering agents' questions files (retired 2026-12-03), and the answers file they read back | [answering.md](answering.md) | linked: `umm-dev questions` |
