@@ -63,6 +63,23 @@
   width: calc(var(--px) * var(--w));
   height: calc(var(--px) * var(--h));
 }
+/* An icon from pixel-icon.ts, beside a word or alone. A bright accent is lost on paper, so there it
+   is turned toward brown: `--ico-mix` is how much of it is kept, and a dark plate that sits in a
+   sheet of paper sets it back to 100%. */
+.px-icon {
+  --ico-a: var(--ico-accent, currentColor);
+
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  width: calc(var(--px) * var(--w) * var(--n, 1));
+  height: calc(var(--px) * var(--w) * var(--n, 1));
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .px-icon {
+    --ico-a: color-mix(in srgb, var(--ico-accent, currentColor) var(--ico-mix, 100%), #481800);
+  }
+}
 
 /* ---- A gauge: what is glanced at over the game. ----
    Gunmetal falling to dark in dithered steps, a dark line inside, a steel rim, ink round it. The

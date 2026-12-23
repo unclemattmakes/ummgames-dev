@@ -33,7 +33,7 @@
 | A world drawn curved over a flat sim: one bend rule in three.js, its uniforms, shadows, pointer picking | [bend.md](bend.md) | copied: `runtime/render/bend.ts` |
 | A documentary camera that films a living scene by itself: shot sequence, framing, fades, limits | [director.md](director.md) | copied: `runtime/director/` |
 | A host that reads how a run feels and calls for a change, a surge, help or a boost, after Left 4 Dead's director | [pacing.md](pacing.md) | copied: `runtime/sim/pacing.ts`, `runtime/dev/pace-hud.ts` |
-| A 16-bit console game's UI: one pixel size, two drawn faces, pictures as letters, gauges, keys, paper and metal type | [pixel-ui.md](pixel-ui.md) | linked: `umm-dev pixel-font`; copied: `runtime/ui/` |
+| A 16-bit console game's UI: one pixel size, two drawn faces, pictures as letters, gauges, keys, paper, metal type, little people who cheer on a card, and line icons put on a pixel grid | [pixel-ui.md](pixel-ui.md) | linked: `umm-dev pixel-font`, `umm-dev pixel-icons`; copied: `runtime/ui/` |
 | Biome, TypeScript, Vitest, Playwright | [presets.md](presets.md) | linked: `@ummgames/dev/biome`, `/tsconfig`, `/vitest`, `/playwright` |
 | Loudness | [audio.md](audio.md) | linked: `umm-dev loudness`; `@ummgames/dev/audio` |
 | Voice: ElevenLabs takes, transcripts, cuts, bins; the page's voice player | [voice.md](voice.md) | linked: `@ummgames/dev/voice`; copied: `runtime/audio/voice.ts` |

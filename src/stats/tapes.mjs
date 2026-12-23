@@ -7,10 +7,10 @@
  */
 import fs from 'node:fs'
 import http from 'node:http'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { moduleVite } from '../vite/game.mjs'
 
 /**
  * A piece and a joined run, as much as this file reads of them (runtime/stats/tape-chunk.ts).
@@ -269,28 +269,6 @@ export function writeTape(out, run, chunk) {
 }
 
 /**
- * Vite from the game's own install, never the kit's: it must be the one that builds the game.
- * @param {string} root
- * @returns {Promise<any>}
- */
-async function gameVite(root) {
-  const require = createRequire(path.join(root, 'package.json'))
-  /** @type {string} */
-  let entry
-  try {
-    entry = require.resolve('vite')
-  } catch {
-    try {
-      // A vite with no entry for require: its package.json still resolves.
-      entry = path.join(path.dirname(require.resolve('vite/package.json')), 'dist/node/index.js')
-    } catch {
-      throw new Error(`no vite in ${root}: the sink loads the game's Worker with the game's vite`)
-    }
-  }
-  return import(/* @vite-ignore */ pathToFileURL(entry).href)
-}
-
-/**
  * A local stand-in for the game's stats Worker. It loads the Worker's module under node with
  * Vite's `ssrLoadModule`, answers each request with its `fetch` handler, and gives it a bucket
  * that writes every key under `tapes/` into `cache` and drops any other.
@@ -302,15 +280,7 @@ export async function startSink(o) {
   const log = o.log ?? console.log
   if (!fs.existsSync(o.worker))
     throw new Error(`no ${o.worker}: set tapes.worker to the game's stats Worker`)
-  const { createServer } = await gameVite(o.root)
-  const vite = await createServer({
-    configFile: false,
-    root: o.root,
-    appType: 'custom',
-    logLevel: 'warn',
-    server: { middlewareMode: true, hmr: false, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  })
+  const vite = await moduleVite(o.root, { configFile: false })
   const rel = path.relative(o.root, o.worker).split(path.sep).join('/')
   const worker = (await vite.ssrLoadModule(`/${rel}`)).default
   if (typeof worker?.fetch !== 'function') {

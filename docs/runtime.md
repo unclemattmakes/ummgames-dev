@@ -1374,7 +1374,10 @@ stylesheet with tokens a game overrides. It has its own page: [making-of.md](mak
 
 A 16-bit console game's UI: `pixel.ts` sets the UI's pixel to a whole number of the screen's,
 `pixel-grid.ts` draws pictures written as letters, and `pixel-ui.css` holds the gauge, key, paper
-and metal type. Each imports nothing. See [pixel-ui.md](pixel-ui.md).
+and metal type. Over those: `pixel-people.ts`, `pixel-crew.ts` and `pixel-people.css` are little people who
+stand on a card, `pixel-icon.ts` draws what `umm-dev pixel-icons` makes, `pixel-line.ts` draws a map's
+lines, `pixel-round.ts` round touch controls, and `pixelate.ts` brings a smooth drawing down to pixels.
+None imports anything outside the folder. See [pixel-ui.md](pixel-ui.md), which says what needs what.
 
 ## Config: `runtime`
 

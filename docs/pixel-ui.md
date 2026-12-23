@@ -1,22 +1,35 @@
-# A pixel UI: one pixel, two faces, four finishes
+# A pixel UI: one pixel, two faces, four finishes, and people
 
 This is the UI of a 16-bit console game, over a game of any kind. Every letter, picture, frame and
 band is drawn in one UI pixel, `--px`, which is a whole number of the screen's own pixels, so nothing
 is blurred or uneven. There are two faces drawn by hand, and four finishes: a gunmetal **gauge** for
 what is glanced at, a three-band **key** for what is pressed, cream **paper** for what is read, and
-**metal type** for the big words over the game.
+**metal type** for the big words over the game. Little people stand on top of a card and cheer, wait or
+slump with what it says.
 
-The font builder is **linked** (`umm-dev pixel-font`). What ships in the game is **copied**, from
-`runtime/ui/` ([runtime.md](runtime.md)):
+The font builder and the icon tool are **linked** (`umm-dev pixel-font`, `umm-dev pixel-icons`). What
+ships in the game is **copied**, from `runtime/ui/` ([runtime.md](runtime.md)):
 
 | File | What it is |
 |---|---|
 | `pixel.ts` | Picks the UI's pixel for the window and keeps it on the page |
 | `pixel-grid.ts` | Draws pictures written as rows of letters |
 | `pixel-ui.css` | The type sizes and the finishes, as classes on `--px` |
+| `pixel-icon.ts` | Draws an icon from `umm-dev pixel-icons`, in the text's colour with an accent |
+| `pixel-people.ts` | Little people from letters: a mood, a hat, a thing in the hand, a look for every seed, a portrait |
+| `pixel-crew.ts` | Where they stand: on a card, on a podium, beside a bubble. Also a title that hops in, and confetti |
+| `pixel-people.css` | The size and the movement of both |
+| `pixel-line.ts` | A map's roads, a route and its marks, on a grid of squares |
+| `pixel-round.ts` | Touch sticks and thumb buttons, round, in square pixels |
+| `pixelate.ts` | Brings a smooth drawing made to order down to pixels, in the page |
+
+Take only what the game uses: `pixel.ts`, `pixel-grid.ts` and `pixel-ui.css` are enough for a first
+screen. `pixel-icon.ts`, `pixel-people.ts` and `pixel-round.ts` need `pixel-grid.ts` beside them, and
+`pixel-crew.ts` needs `pixel-people.ts`.
 
 **What stays in the game** is what makes it look like that game: the faces' names, the pictures and
-their palette, the plate over a card and the strip along it, and any key colour past the three here.
+their palette, the plate over a card and the strip along it, the hats, and any key colour past the three
+here.
 
 ## Quick start
 
@@ -31,7 +44,7 @@ their palette, the plate over a card and the strip along it, and any key colour 
    ```sh
    python -m pip install fonttools brotli pillow
    pnpm exec umm-dev pixel-font --sheet captures/font.png
-   pnpm exec umm-dev copy ui
+   for f in pixel.ts pixel-grid.ts pixel-ui.css; do pnpm exec umm-dev copy ui/$f; done
    ```
 
    ```
@@ -39,9 +52,9 @@ their palette, the plate over a card and the strip along it, and any key colour 
    toy-small-800.woff2: 118 glyphs, 2192 bytes
    toy-tall.woff2: 58 glyphs, 1732 bytes
    font.png: the sheet
+   written  src/ui/pixel.ts  (from ui/pixel.ts)
    written  src/ui/pixel-grid.ts  (from ui/pixel-grid.ts)
    written  src/ui/pixel-ui.css  (from ui/pixel-ui.css)
-   written  src/ui/pixel.ts  (from ui/pixel.ts)
    ```
 
 3. Name the faces in the game's own sheet, and load that sheet after `pixel-ui.css`:
@@ -162,6 +175,61 @@ nothing. The first row is the top of a capital.
   game draws that too.
 - **Keep only the game's own letters in the file.** Never copy the kit's drawings into a game.
 
+## `umm-dev pixel-icons`
+
+Puts a game's line icons on a pixel grid, so one set of drawings serves and none is drawn twice.
+
+```sh
+pnpm exec umm-dev pixel-icons --sheet captures/icons.png
+```
+
+```
+icons-pixel.ts: 130 icons at 12, 16
+icons.png: the sheet
+```
+
+| Option | Value | Default | What it does |
+|---|---|---|---|
+| `--from` | a module | `pixelIcons.from` | Holds the drawings. |
+| `--export` | a name | `pixelIcons.export` | What it exports them as. |
+| `--out` | a file | `pixelIcons.out` | The module to write. |
+| `--sizes` | `12,16` | `pixelIcons.sizes` | The grids, in pixels a side, 8 to 32. |
+| `--hand` | a file | `pixelIcons.hand` | Icons drawn by hand, in place of what a small grid makes of the drawing. |
+| `--sheet` | a png | none | Every icon on one picture, to look at. |
+
+It needs the game's own Vite, to read the module, and Playwright with Chrome, to draw the SVG. It draws in
+software, so it needs no GPU lease, and gives the same file on every machine.
+
+**The drawings** are SVG elements by name, on a grid of 24 units. A shape is a line two units thick in the
+text's colour. Its class changes that:
+
+| Class | The shape is |
+|---|---|
+| none | a line in the text's colour |
+| `f` | filled |
+| `a` | in the accent |
+| `bg`, `bgs`, `bgl` | in the ground's colour: filled, drawn and filled, or drawn. It cuts a hole |
+
+```ts
+import { ICONS_12 } from './icons-pixel'
+import { iconSvg } from './pixel-icon'
+
+export const DRAWINGS: Record<string, string> = {
+  coin: '<circle cx="12" cy="12" r="9"/><path class="a" d="M12 7v10"/>',
+}
+export const icon = (id: string, accent?: string) => iconSvg(ICONS_12[id] ?? '', { accent })
+```
+
+That module imports the one the tool writes, so on the first run the tool writes an empty one first.
+
+**An icon drawn by hand** is its name on a line, its rows, then a blank line. `x` is the text's colour,
+`a` the accent, `g` the ground's, and `.` nothing. Its size is the number of rows, so the same name can be
+there once for each grid.
+
+`iconSvg(drawn, { accent, n, cls })` gives the markup, sized by `.px-icon`; `n` draws a pixel of it as
+`n` UI pixels. An accent left out comes from `--ico-accent` on the page. A bright accent is lost on paper, so
+set `--ico-mix: 60%` there: the rest of it turns brown.
+
 ## `runtime/ui/pixel.ts`
 
 **Exports:** `setPixels(each?)`, `pixelSize(w, h, dpr?)`, `panelZoom(px)`, `PANEL_PIXEL` (2).
@@ -242,6 +310,118 @@ for (const [name, rows] of Object.entries(ART))
 
 **To recolour a picture,** pass another palette: `gridSvg(ART.coin, { ...PALETTE, y: '#c8d8e8' })`.
 
+## `runtime/ui/pixel-people.ts`
+
+**Exports:** `personSvg(person)`, `personRows(person, up)`, `lookOf(seed)`, `pickOf(seed, salt, n)`,
+`portraitRows(portrait)`, `peoplePalette(look)`, `shade(hex, k?)`, the drawings `SPANNER`, `SKINS`, `HAIRS`,
+`COATS` and `HAIR_STYLES`, the sizes `PERSON` and `PORTRAIT`, and the types `Person`, `Look`, `Mood`, `Hat`,
+`Held`, `Portrait`, `Pinned` and `HairStyle`.
+
+```ts
+import { lookOf, personSvg, SPANNER } from './pixel-people'
+
+personSvg({ look: { skin: '#e8b890', hair: '#583820', coat: '#305888', hat: '#f8d028' }, hat: 'cap' })
+personSvg({ look: lookOf(player.seed), mood: 'sad' })
+personSvg({ look: lookOf(7), mood: 'plain', hat: 'goggles', held: SPANNER })
+```
+
+| Part | What there is |
+|---|---|
+| `mood` | `happy` hops with its arms up (what you get), `plain` breathes, `sad` slumps with a tear |
+| `hat` | `none` (hair, what you get), `cap`, `helmet` with a stripe, `goggles`, or a drawing of the game's own |
+| `held` | `SPANNER`, or a drawing for the raised hand and one for the hand at the side |
+| `look` | Skin, hair and coat, and a hat's colour. The shades are worked out |
+
+**A person for every seed.** `lookOf(seed)` gives one of 216 people, always the same one for a seed: a
+player's own face from a number in the save, a rival's from its place in a list. Put the game's own coat
+or hat over it: `{ ...lookOf(seed), coat: TEAM[i] }`. For a feature of the game's own, `pickOf(seed, 6, n)`
+picks one of `n`; 3, 4 and 5 are the look's.
+
+**A hat of the game's own** is a `Grid` 22 wide and at most 8 high, whose last row is the brow. `c`, `C` and
+`l` are the hat's colour, its shade and its light. The other letters are `k` ink, `w` white, `y` gold,
+`n` steel, `g` glass, `e` and `E` red cloth, `x` and `z` black cloth.
+
+**A portrait** is a head and shoulders, 22 by 24, for a licence or a scoreboard:
+`gridSvg(portraitRows({ look, hair: 'bun' }), peoplePalette(look))`. `pinned` lays a badge or a pair of
+shades over it.
+
+## `runtime/ui/pixel-crew.ts`
+
+**Exports:** `crew(people, { cls, confetti })`, `podium(order)`, `bubble(words, { right, cls })`,
+`confetti(n?)`, `fitCrew(card)`, `crewSize(room, px, steps?)`, `hopLetters(root)`.
+
+```ts
+card.innerHTML = `${crew(personSvg(driver) + personSvg(friend), { confetti: won })}
+  <h2 class="px-hop">Job done!</h2>`
+hopLetters(card)
+fitCrew(card) // once the card is on the page, and again on a resize
+```
+
+| Function | Gives |
+|---|---|
+| `crew` | People standing on the card's top edge: the card's first child, and out of the layout. |
+| `podium` | The first three on their steps, the winner in the middle, and a fourth beside them. Put it in a `crew`. |
+| `bubble` | Words with a tail toward whoever says them. |
+| `fitCrew` | Sets `data-crew` on the card from the room over it: twice the size, once, or hidden. |
+| `hopLetters` | Splits each `px-hop` into letters that hop in one after another. A screen reader still gets the words. |
+
+The card needs `position: relative`, room over it, and no `overflow: hidden`.
+
+**A card drawn again should not cheer again.** Put `px-again` on it when its markup is replaced in place,
+after a purchase say: the people go on, and the title and the confetti stay where they landed.
+
+## `runtime/ui/pixel-people.css`
+
+Load it after `pixel-ui.css`. `--n` on a person is how many UI pixels each of theirs takes, and `--late` starts
+one after another. `px-calm` on the page, or the system's own setting for less movement, holds everyone still
+and leaves the confetti out.
+
+## `runtime/ui/pixel-line.ts`
+
+**Exports:** `cellsOf(points, { wide, closed, dash, cells })`, `cellPath(squares, cells?)`,
+`markPath(n, cells?)`, `markAt(x, y, n, cells?)`, `CELLS` (50), and the types `Point` and `LineOptions`.
+
+A line's stroke has soft edges at any angle, so a map drawn with one is the only smooth thing on the
+screen. This gives a filled path of whole squares. Points run from 0 to 100, as in an SVG with
+`viewBox="0 0 100 100"`:
+
+```ts
+const road = cellsOf(track, { wide: 3, closed: true })
+map.innerHTML = `<path class="road" d="${cellPath(road)}"/><path class="car" d="${markPath(5)}"/>`
+car.setAttribute('transform', markAt(x, y, 5)) // each frame: it moves a square at a time
+```
+
+Draw the map at a whole number of UI pixels to a square: 50 squares at `calc(var(--px) * 50)` or 100.
+
+## `runtime/ui/pixel-round.ts`
+
+**Exports:** `hangRounds(px, rounds, root?)`, `discRows(n)`, `ringRows(n, dashes?)`, and the types `Disc`,
+`Ring` and `Round`.
+
+A thumb needs a button of a size in centimetres, and a UI pixel is a different size on each screen. So each
+round control is drawn for the pixel in force, in as many squares as fill it:
+
+```ts
+setPixels((px) =>
+  hangRounds(px, {
+    fire: { size: 84, disc: { ink: '#101020', light: '#f8a0a0', face: '#d02840', shade: '#a01838' } },
+    stick: { size: 128, ring: { line: '#f8f8f8', ink: '#101020' } },
+  }),
+)
+```
+
+It sets `--art-fire`, a picture, and `--art-fire-w`, its size in whole UI pixels:
+`background: var(--art-fire) center / var(--art-fire-w) no-repeat`.
+
+## `runtime/ui/pixelate.ts`
+
+**Exports:** `putPixels(at, svg, w, h, cls)`, `pixelate(svg, w, h)`, `commonest(from, w, h)`.
+
+For a drawing no tool can make ahead: a bubble whose tail points at someone on the screen, a badge in a
+player's own colours. `putPixels(el, svg, 60, 24, 'bubble')` puts a canvas 60 by 24 inside `el`, each pixel
+the colour most of it had, never a mix. Show it at `calc(var(--px) * 60)` with `image-rendering: pixelated`.
+It keeps the last 60 it made.
+
 ## `runtime/ui/pixel-ui.css`
 
 | Class | For |
@@ -256,6 +436,14 @@ for (const [name, rows] of Object.entries(ART))
 | `px-metal` | Gold metal type in the tall face at `--t2`. Add `px-metal-big` for `--t3`, `px-metal-steel` or `px-metal-hot` for another metal. |
 | `px-inked` | Ink round metal, on the metal or on what holds it. |
 | `px-outlined` | Ink round plain words. Cheaper than `px-inked`, which is a filter. |
+| `px-icon` | An icon from `iconSvg`. |
+| `px-tile` | A row or a card of its own on paper, sunk a pixel. Add `px-tile-on` for the one that matters now. |
+| `px-bar` | How far along, with `--done` from 0 to 1. `--hi`, `--mid` and `--lo` colour it. |
+| `px-cap` | A key of the keyboard or a pad's button, in a line of help. |
+| `px-point` | An arrow bobbing over the one key worth pressing. |
+| `px-mark` | A red badge on a key's corner: `!`, or a count. |
+| `px-veil` | The game behind a card, dimmed every other pixel. `px-veil-lit` lightens it, for a win. |
+| `px-calm` | On the page: nothing moves. The system's own setting for less movement does the same. |
 
 **A frame reaches outside its box.** A gauge and a raised paper by 2 pixels, a key and a paper by 1
 (2 at the foot, and at the top under the pointer), a key's focus ring and a raised paper's drop by 4. Leave a gap for it.
@@ -271,11 +459,12 @@ together, run `umm-dev pixel-font --specimen captures/pixel-ui.html` and open th
 | Hover | the pointer | A pixel taller at the top, which is lit two deep; two bands |
 | Pressed | the press | Down a pixel, no lip, shaded along its top |
 | Focus | the keyboard | A white ring between two of ink, so it shows on any ground |
+| Picked | `px-key-picked`, where the game moves the choice itself, by a pad | The same ring, turning from white to sky and back |
 | Disabled | `disabled` | A flat plate of stone, no lip |
 | Cannot be paid for yet | `px-key-poor` | Slate, its words in coral, its own colour along the top, a pixel lower, no lip. It still takes a press, and gives a pixel, so the game can say what is missing |
 | Recharging | `px-key-wait`, with `--done` from 0 to 1 | Sunk and dark, and the key's own colour fills it from the left |
 
-The last two are not ready, so neither lights nor rises under the pointer. A recharging key looks the same
+The last two rows are not ready, so neither lights nor rises under the pointer. A recharging key looks the same
 with `disabled` or without.
 
 `px-key-wait` draws its fill in `::before`, and moves it by `transform` only, a whole UI pixel at a time.
@@ -298,6 +487,7 @@ weight with ink, so a long line of it reads as a dark strip on a pale ground.
 | `--ui-white` | `#f8f8f8` | Type on a gauge or a key, and the paper's lit edge |
 | `--ui-char` | `#181828` | Type on paper, and the line round it |
 | `--ui-paper`, `--ui-paper-lip` | `#f8f0e0`, `#c8b898` | The paper, and its shaded edge |
+| `--ui-tile` | `#e0d8c8` | A tile on the paper |
 | `--ui-rim`, `--ui-well` | `#8898a8`, `#182028` | A gauge's rim, and the line inside it |
 | `--f1`, `--f2` | `ui-monospace, monospace` | The two faces |
 
@@ -350,7 +540,11 @@ each.
 4. **The finishes.** `umm-dev copy ui/pixel-ui.css`, and load it first. Take one finish at a time:
    add the class in the markup, delete the game's rule, compare the screen with the specimen page. Keep the game's colours by
    setting the variables above. Delete the gunmetal picture and its script last.
-5. **Record it.** `umm-dev drift` lists the three copies as `current`.
+5. **The icons.** If the game has a set of line drawings, name it in `pixelIcons` and run
+   `umm-dev pixel-icons`. Move drawings the game made by hand into a file for `pixelIcons.hand`.
+6. **The people and the rest,** if the game has its own. Keep its hats and its coats, as drawings passed to
+   `personSvg`.
+7. **Record it.** `umm-dev drift` lists every copy as `current`.
 
 A game that names the pixel something else, and sets it on its HUD's root, adds `--px: var(--p)`
 there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked out on the page.
@@ -364,6 +558,16 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
 | `small` | `''` | The game's drawings laid over the small face. Empty: none. |
 | `bold` | `''` | The game's drawings laid over its bold. |
 | `tall` | `''` | The game's drawings laid over the tall face. |
+
+## Config: `pixelIcons`
+
+| Key | Default | What it is |
+|---|---|---|
+| `from` | `'src/ui/icons.ts'` | The module that holds the drawings. |
+| `export` | `'DRAWINGS'` | What it exports them as. |
+| `out` | `'src/ui/icons-pixel.ts'` | The module to write. |
+| `sizes` | `[12, 16]` | The grids, in pixels a side, from 8 to 32. |
+| `hand` | `''` | The file of icons drawn by hand. Empty: none. |
 
 ## How it works
 
@@ -379,8 +583,15 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
   rule of the game's that loads later wins.
 - **A key's bands** sit at 28% and 70% of its height, rounded to `--px` where the browser can round in
   a gradient. Elsewhere a band's edge may fall inside a UI pixel, still on the screen's own.
-- **The test** (`tests/pixel/pixel-font.slow.test.mjs`) draws every finish at five screen scales and
-  checks that each UI pixel is one flat square.
+- **An icon's pixel** is sampled 12 by 12. It belongs to the layer that shows on most of its samples, and to
+  nothing when under about half is covered. The canvas is read back by the processor, not the GPU: a GPU's
+  edges gave 77 of 260 icons a different pixel.
+- **A person** is a hat, a face, a body and two arms laid over one sheet of letters, so any hat goes with
+  any mood. The second frame, the arms up, is drawn for a `happy` one only.
+- **People take no room.** They are placed over the card's top edge, so a card is laid out the same with
+  them and without, and `fitCrew` only picks a size.
+- **The test** (`tests/pixel/pixel-font.slow.test.mjs`) draws every finish and the people at five screen
+  scales and checks that each UI pixel is one flat square.
 
 ## Troubleshooting
 
@@ -397,6 +608,10 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
 | Frames inside a panel are thicker or thinner than its type | The panel sets `--px` but not the type sizes. | Use `px-zoom`, which sets both. |
 | A metal word is a solid block | A rule of the game's sets `background` after it. | Set `--metal`, not `background`. |
 | `px-metal` shows no ink round it | The ink is its own class. | Add `px-inked`. |
+| No one stands on the card | `fitCrew` was not called, the card clips, or there is no room over it (`data-crew="0"`). | Call it once the card is on the page. Take `overflow: hidden` off the card. |
+| `… exports no drawings as DRAWINGS` | The export has another name. | Set `pixelIcons.export`. |
+| An icon is lost at 12 pixels | The drawing is finer than the grid. | Draw that one by hand (`pixelIcons.hand`). |
+| An icon's accent is hard to see on paper | It is a bright colour on a pale one. | Set `--ico-mix` on the paper, and back to `100%` on a dark plate inside it. |
 
 ## For agents
 
@@ -405,5 +620,8 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
 - **Set a variable before you edit the copy.** An edited `pixel-ui.css` says `changed here` in drift
   for good.
 - **Look at the sheet after drawing a letter,** in both weights: doubling fills gaps.
-- **Commit the woff2 files** with the drawings that made them.
+- **Commit the woff2 files** with the drawings that made them, and `icons-pixel.ts` with its own.
+- **Never reorder `SKINS`, `HAIRS` or `COATS`** in a copy, or change a salt: a seed in a save is a person the
+  player knows.
+- **Never edit `icons-pixel.ts`.** Change the drawing, or draw the icon by hand in the file for that.
 - **Never set a font size, a radius or a blur** on this UI. Read "The rules that keep it sharp" first.

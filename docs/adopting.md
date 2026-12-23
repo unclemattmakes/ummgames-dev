@@ -58,6 +58,7 @@ For each tool, there are three steps:
 | Markdown merge resolvers | `umm-dev merge driver` | `.gitattributes` ([agent.md](agent.md)) |
 | Hooks: em-dash checks, size budgets, denylists | `umm-dev guard` | `guard` ([guard.md](guard.md)) |
 | A pixel font builder | `umm-dev pixel-font` | `pixelFont` ([pixel-ui.md](pixel-ui.md)) |
+| A script that puts icons on a pixel grid | `umm-dev pixel-icons` | `pixelIcons` ([pixel-ui.md](pixel-ui.md)) |
 | A loudness meter | `umm-dev loudness`, or `@ummgames/dev/audio` | `loudness` ([audio.md](audio.md)) |
 
 **Keep the game's data.** Shot lists, edit lists, store recipes, cover templates and denylist

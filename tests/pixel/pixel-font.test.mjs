@@ -83,7 +83,8 @@ describe('pixel-font', () => {
     const classes = new Set([...css.matchAll(/^\s*\.(px-[\w-]+)/gm)].map((m) => m[1] ?? ''))
     const body = page.slice(page.indexOf('<body'))
     for (const c of classes)
-      if (c !== 'px-art' && c !== 'px-calm') expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
+      if (!['px-art', 'px-icon', 'px-calm'].includes(c))
+        expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
     expect(page).not.toMatch(/(src|href)="|url\((?!"data:)/)
   })
 

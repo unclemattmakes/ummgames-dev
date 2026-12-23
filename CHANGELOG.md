@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.36.0 (2026-12-23)
+
+The pixel UI gets its people: little figures who stand on a card and cheer, wait or slump with what it
+says. With them come the other pieces a second game had drawn for itself.
+
+- **New: `pixel-people.ts`, `pixel-crew.ts` and `pixel-people.css`** in `runtime/ui/`. A person from a mood, a
+  hat, a thing in the hand and a look; `lookOf(seed)` for one of 216 people who is always the same for a
+  seed; a portrait for a licence. They stand on a card, on a podium or beside a bubble, at the size there is
+  room for. A title that hops in letter by letter, and confetti.
+- **New: `umm-dev pixel-icons`**, and `pixel-icon.ts` to draw what it writes. It puts a game's line icons on a
+  grid of 12 and of 16 pixels, so one set of drawings serves. Config: `pixelIcons`.
+- **New: `pixel-line.ts`** (a map's roads and marks in whole squares), **`pixel-round.ts`** (round touch controls
+  in square pixels) and **`pixelate.ts`** (a smooth drawing made to order, brought down to pixels).
+- **New in `pixel-ui.css`:** `px-key-picked` (the key a pad has chosen), `px-tile` and `px-tile-on`, `px-bar`,
+  `px-cap`, `px-point`, `px-mark`, `px-icon`, `px-veil` and `px-veil-lit`, and `px-calm`. Nothing that was
+  there changed.
+- **Changed: the specimen page** (`umm-dev pixel-font --specimen`) shows all of it, on both grounds.
+- **To take it:** `umm-dev copy ui/pixel-ui.css`, and whichever of the others the game wants. A game that ran
+  `umm-dev copy ui` before now gets all of them from the same command, so name the files.
+- **Docs:** [docs/pixel-ui.md](docs/pixel-ui.md).
+
 ## 0.35.0 (2026-12-22)
 
 One browser for every tool that draws a game, and it stops if it has no GPU.

@@ -17,3 +17,23 @@ export interface PixelFontConfig {
   /** Drawings laid over the kit's tall face. Default `''`: none. */
   tall?: string
 }
+
+/**
+ * `pixelIcons` in `umm-dev.config.mjs`: where a game's icon drawings are, and where the pixels go.
+ * docs/pixel-ui.md
+ */
+export interface PixelIconsConfig {
+  /** The module that holds the drawings, from the game root. Default `'src/ui/icons.ts'`. */
+  from?: string
+  /**
+   * What that module exports them as: SVG elements on a 24 unit grid, by name. Default
+   * `'DRAWINGS'`.
+   */
+  export?: string
+  /** The module to write, from the game root. Default `'src/ui/icons-pixel.ts'`. */
+  out?: string
+  /** The grids, in pixels a side, from 8 to 32. Default `[12, 16]`. */
+  sizes?: number[]
+  /** Icons drawn by hand, in place of what a small grid makes of the drawing. Default `''`: none. */
+  hand?: string
+}

@@ -74,6 +74,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev gltf` | Shrink GLB files in place: dedup, weld, prune, meshopt. Never joins meshes, so node extras survive | [gltf](docs/gltf.md) |
 | `umm-dev blender` | Run a Python script in headless Blender; fail unless it reports what it built, since Blender exits 0 after a script error | [blender](docs/blender.md) |
 | `umm-dev pixel-font` | Build a game's two pixel faces, three woff2 files, from text drawings; a game lays its own letters over the kit's | [pixel-ui](docs/pixel-ui.md) |
+| `umm-dev pixel-icons` | Put a game's line icons on a pixel grid, as rows of letters, so one set of drawings serves | [pixel-ui](docs/pixel-ui.md) |
 | `umm-dev portal` | Check a portal build in Chrome: the upload rules, other hosts, missing files, sockets, load time, SDK call order, and the game's own play steps | [portal](docs/portal.md) |
 | `umm-dev making-of` | Check a making-of site in a real browser: shoot each toy, fail on a blank toy, a console error or an element past the screen's edge | [making-of](docs/making-of.md) |
 | `umm-dev copy` | Copy a `runtime/` file or folder into the game, stamped with its version and hash | [runtime](docs/runtime.md) |
@@ -121,6 +122,7 @@ Each section's keys and defaults are in a "Config" table on its area's page:
 | `steam` | `steam upload` | [steam.md](docs/steam.md) |
 | `tapes` | `tapes` | [tapes.md](docs/tapes.md) |
 | `pixelFont` | `pixel-font` | [pixel-ui.md](docs/pixel-ui.md) |
+| `pixelIcons` | `pixel-icons` | [pixel-ui.md](docs/pixel-ui.md) |
 
 The root is the nearest folder at or above the working directory that holds a `package.json`, so
 commands work from a subfolder or from a git worktree. A section merges over the defaults one

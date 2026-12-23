@@ -4,7 +4,7 @@ import type { DecisionLog, DecisionsConfig } from './decisions/config.js'
 import type { DesktopConfig } from './desktop/index.js'
 import type { GuardConfig } from './guard/config.js'
 import type { CaptureConfig, LoopConfig, StoreConfig } from './media/index.js'
-import type { PixelFontConfig } from './pixel/config.js'
+import type { PixelFontConfig, PixelIconsConfig } from './pixel/config.js'
 import type { RuntimeConfig, RuntimeSource } from './runtime/config.js'
 import type { TapesConfig } from './stats/config.js'
 import type { SteamConfig } from './steam/config.js'
@@ -63,6 +63,8 @@ export interface UmmDevConfig {
   tapes?: TapesConfig
   /** `umm-dev pixel-font`. docs/pixel-ui.md */
   pixelFont?: PixelFontConfig
+  /** `umm-dev pixel-icons`. docs/pixel-ui.md */
+  pixelIcons?: PixelIconsConfig
 }
 
 /**
