@@ -160,16 +160,39 @@ export declare const GPU_LAUNCH_ARGS: readonly string[]
  * first on macOS only; on Windows, Windows picks Chrome's GPU.
  */
 export declare const IGPU_LAUNCH_ARGS: readonly string[]
+/** `--use-angle=swiftshader`, `--enable-unsafe-swiftshader`: draw in software on purpose. */
+export declare const CPU_LAUNCH_ARGS: readonly string[]
 
 // -- the pieces ---------------------------------------------------------------------------------
 
-/** Chrome on the GPU (the machine's Chrome, then Edge, then Playwright's Chromium). Headless by default. */
-export declare function launchGpuChrome(options?: {
+export interface GpuChromeOptions {
+  /**
+   * Draw in software (SwiftShader) on purpose, for a short run. It needs no GPU lease, but it is far
+   * slower and takes most of the machine's threads while the page is open. Default false.
+   */
+  cpu?: boolean
+  /** Ask for the low-power GPU (`IGPU_LAUNCH_ARGS`). Ignored with `cpu`. Default false. */
   igpu?: boolean
+  /** More Chrome flags, after the kit's. */
   args?: string[]
+  /** A Playwright channel. Default: Chrome, then Edge, then Playwright's Chromium. */
   channel?: string
+  /** Default true. */
   headless?: boolean
-}): Promise<Browser>
+}
+
+/**
+ * The browser a game's tools open, drawing on the GPU: the machine's Chrome, then Edge, then
+ * Playwright's Chromium. Throws when WebGL would draw in software, unless `cpu` asks for that.
+ * Run it under the GPU lease, or with `cpu` without one.
+ *
+ *   const browser = await launchGpuChrome({ cpu: process.argv.includes('--cpu') })
+ */
+export declare function launchGpuChrome(options?: GpuChromeOptions): Promise<Browser>
+/** For a browser launched some other way: returns it, or closes it and throws if it has no GPU. */
+export declare function assertGpu<B extends Pick<Browser, 'newPage' | 'close'>>(
+  browser: B,
+): Promise<B>
 /** A checkout served by its own Vite dev server, on `port` (default 5173) or the next free one. */
 export declare function serveRoot(
   dir: string,

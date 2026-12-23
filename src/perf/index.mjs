@@ -8,6 +8,8 @@
 
 export { decodePng, diffPixels, diffPngs } from './pixels.mjs'
 export {
+  assertGpu,
+  CPU_LAUNCH_ARGS,
   countDraws,
   DECK,
   diffStills,

@@ -10,8 +10,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
+import { isSoftwareRenderer, webglRenderer } from '../../src/media/util.mjs'
 import { decodePng } from '../../src/perf/pixels.mjs'
-import { runPlaces } from '../../src/perf/places.mjs'
+import { CPU_LAUNCH_ARGS, launchGpuChrome, runPlaces } from '../../src/perf/places.mjs'
 
 const BIN = fileURLToPath(new URL('../../bin/umm-dev.mjs', import.meta.url))
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-places-'))
@@ -173,4 +174,29 @@ describe('a places run', () => {
     expect(r.stdout).not.toMatch(/\| cellar/)
     expect(fs.existsSync(path.join(tmp, 'o', 'one-r0-hall.png'))).toBe(true)
   })
+})
+
+describe('launchGpuChrome, in a real Chrome', () => {
+  it('draws in software when asked to, and only then', async () => {
+    const browser = await launchGpuChrome({ cpu: true })
+    try {
+      expect(isSoftwareRenderer(await webglRenderer(await browser.newPage()))).toBe(true)
+    } finally {
+      await browser.close()
+    }
+    // The same browser, reached without asking: refused.
+    await expect(launchGpuChrome({ args: CPU_LAUNCH_ARGS })).rejects.toThrow(/has no GPU/)
+  }, 60_000)
+
+  it('gives a browser on the GPU, or refuses on a machine with none', async () => {
+    const browser = await launchGpuChrome().catch((e) => String(e))
+    if (typeof browser === 'string') return expect(browser).toMatch(/has no GPU/)
+    try {
+      const renderer = await webglRenderer(await browser.newPage())
+      expect(renderer).toBeTruthy()
+      expect(isSoftwareRenderer(renderer)).toBe(false)
+    } finally {
+      await browser.close()
+    }
+  }, 60_000)
 })

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.35.0 (2026-12-22)
+
+One browser for every tool that draws a game, and it stops if it has no GPU.
+
+- **Changed: `launchGpuChrome` checks the renderer.** It throws when WebGL would draw in software,
+  where it used to carry on. Playwright's bare `chromium.launch()` has no GPU, and on one small test
+  page it took 6.5 CPU threads for 30 frames a second, against 0.4 for 180 in the installed Chrome.
+- **New: `launchGpuChrome({ cpu: true })`** draws in software on purpose, for a run with no GPU lease.
+  Its flags are `CPU_LAUNCH_ARGS`.
+- **New: `assertGpu(browser)`** makes the same check on a browser launched some other way.
+- **Not changed: `umm-dev perf places`** still runs without a GPU, and names the renderer.
+- **Decided: `cpu` is an option, not read from the command line.** `perf places --cpu <n>` already
+  means a throttle, so a tool passes `cpu: process.argv.includes('--cpu')` itself.
+- **Fixed, in the kit's own slow tests:** starting or closing a browser has 60 s, not 10. On a busy machine
+  that limit failed a suite whose tests all passed.
+- **Docs:** [docs/perf.md](docs/perf.md#launchgpuchromeoptions).
+- **To take it:** in a tool that draws the game, replace `chromium.launch(...)` with
+  `launchGpuChrome(...)` from `@ummgames/dev/perf`. A tool that already calls it needs `cpu: true` on
+  a machine with no GPU.
+
 ## 0.34.0 (2026-12-22)
 
 A 16-bit console game's UI: one pixel size, two drawn faces, and the finishes, so no game keeps a

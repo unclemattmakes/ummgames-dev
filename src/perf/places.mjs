@@ -14,7 +14,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { launchChromium } from '../media/util.mjs'
+import { isSoftwareRenderer, launchChromium, webglRenderer } from '../media/util.mjs'
 import { diffPngs } from './pixels.mjs'
 
 /**
@@ -49,6 +49,9 @@ export const IGPU_LAUNCH_ARGS = [
   '--force_low_power_gpu',
   '--use-webgpu-power-preference=force-low-power',
 ]
+
+/** Chrome flags for drawing in software (SwiftShader) on purpose. */
+export const CPU_LAUNCH_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 /** An init script: the page's own animation frames never run, so every frame is the caller's. */
 export function stubFrames() {
@@ -92,15 +95,13 @@ export function pageSource(fn) {
 }
 
 /**
- * Launch Chrome on the GPU: the machine's Chrome, then Edge, then Playwright's Chromium.
- * @param {{ igpu?: boolean, args?: string[], channel?: string, headless?: boolean }} [options]
+ * Chrome with the GPU's flags, or with `cpu` SwiftShader's, and no look at what it draws with.
+ * @param {import('./index.js').GpuChromeOptions} options
  * @returns {Promise<Browser>}
  */
-export async function launchGpuChrome(options = {}) {
+async function startChrome(options) {
   const pw = await import('playwright').catch(() => {
-    throw new Error(
-      'perf places drives Chrome with Playwright: add playwright to the devDependencies',
-    )
+    throw new Error('this drives Chrome with Playwright: add playwright to the devDependencies')
   })
   return launchChromium(
     pw,
@@ -108,8 +109,8 @@ export async function launchGpuChrome(options = {}) {
       headless: options.headless ?? true,
       ...(options.channel ? { channel: options.channel } : {}),
       args: [
-        ...GPU_LAUNCH_ARGS,
-        ...(options.igpu ? IGPU_LAUNCH_ARGS : []),
+        ...(options.cpu ? CPU_LAUNCH_ARGS : GPU_LAUNCH_ARGS),
+        ...(options.igpu && !options.cpu ? IGPU_LAUNCH_ARGS : []),
         ...(options.args ?? []),
       ],
     },
@@ -118,12 +119,48 @@ export async function launchGpuChrome(options = {}) {
 }
 
 /**
+ * Stop unless a browser draws WebGL on a GPU. Closes the browser before it throws.
+ * @template {Pick<Browser, 'newPage' | 'close'>} B
+ * @param {B} browser
+ * @returns {Promise<B>}
+ */
+export async function assertGpu(browser) {
+  /** @type {string | null} */
+  let renderer = null
+  try {
+    const page = await browser.newPage()
+    renderer = await webglRenderer(page)
+    await page.close()
+  } catch (e) {
+    await browser.close()
+    throw e
+  }
+  if (renderer && !isSoftwareRenderer(renderer)) return browser
+  await browser.close()
+  throw new Error(
+    `this browser has no GPU (WebGL draws with ${renderer ?? 'nothing'}): install Chrome, or pass { cpu: true } to draw in software on purpose`,
+  )
+}
+
+/**
+ * The browser a game's tools open: the machine's Chrome, then Edge, then Playwright's Chromium,
+ * drawing on the GPU. Throws when it would draw in software, so a tool cannot hold the GPU lease
+ * while it draws on every CPU thread. `cpu` draws in software on purpose.
+ * @param {import('./index.js').GpuChromeOptions} [options]
+ * @returns {Promise<Browser>}
+ */
+export async function launchGpuChrome(options = {}) {
+  const browser = await startChrome(options)
+  return options.cpu ? browser : assertGpu(browser)
+}
+
+/**
  * The renderer a plain GPU Chrome draws with, on a blank canvas: what `--igpu` is held against.
  * @param {{ args?: string[], channel?: string }} [options]
  * @returns {Promise<string>}
  */
 export async function plainRenderer(options = {}) {
-  const browser = await launchGpuChrome(options)
+  const browser = await startChrome(options)
   try {
     const page = await browser.newPage()
     await page.setContent('<canvas></canvas>')
@@ -438,7 +475,9 @@ export async function runPlaces(spec, options) {
         ...(options.channel ? { channel: options.channel } : {}),
       }).catch(() => '')
     : ''
-  const browser = await launchGpuChrome({
+  // Not launchGpuChrome: draw calls and stills are still true in software, and the table names the
+  // renderer.
+  const browser = await startChrome({
     igpu,
     ...(options.launchArgs ? { args: options.launchArgs } : {}),
     ...(options.channel ? { channel: options.channel } : {}),

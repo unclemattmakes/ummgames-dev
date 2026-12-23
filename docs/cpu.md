@@ -138,7 +138,7 @@ see "Troubleshooting".
 | `CPU pool: 7 of 8 workers are in use. Waiting up to 60s for two ...` | Other suites have the slots | Wait: it starts by itself |
 | A suite is slow and says `running on 1 worker` | It started while the pool was full or memory was short | `umm-dev cpu status` shows which. Let it finish, or start it again once the others are done |
 | A suite says nothing about the pool | Its kit is older than 0.33.0, or its config has no `cpuPool` | `pnpm update @ummgames/dev`, and see "Quick start" |
-| The machine is full, but `cpu status` shows few workers | Often a `chrome-headless-shell` drawing WebGL in software. Playwright's bare `chromium.launch()` starts one, and it has no GPU even under the GPU lease | Launch with `{ channel: 'chrome' }`, and check that `WEBGL_debug_renderer_info` does not name SwiftShader |
+| The machine is full, but `cpu status` shows few workers | Often a `chrome-headless-shell` drawing WebGL in software. Playwright's bare `chromium.launch()` starts one, and it has no GPU even under the GPU lease | Open it with `launchGpuChrome` from `@ummgames/dev/perf` ([perf.md](perf.md#launchgpuchromeoptions)), which stops if it has no GPU |
 | Shards add up to more than expected | `VITEST_MAX_WORKERS` is set, and overrides each shard's `--maxWorkers` | Unset it |
 
 ## For agents

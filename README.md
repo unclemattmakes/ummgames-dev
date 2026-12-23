@@ -194,7 +194,8 @@ GLBs; its glTF packages are optional peers a game adds itself ([docs/gltf.md](do
 numbers and code from the game's source; `typescript` is an optional peer a game adds itself
 ([docs/making-of.md](docs/making-of.md)).
 `@ummgames/dev/perf` is the code behind `umm-dev perf`: a places run, a Vite server per checkout,
-Chrome on the GPU, a draw counter and a pixel diff ([docs/perf.md](docs/perf.md)).
+`launchGpuChrome` (the browser for any tool that draws the game), a draw counter and a pixel diff
+([docs/perf.md](docs/perf.md)).
 `@ummgames/dev/desktop` is the linked half of the desktop shell: the electron-builder config (with
 Steam's packages when asked) and the check that drives the packaged exe; `runtime/desktop/` is the shell a game copies
 ([docs/desktop.md](docs/desktop.md)).

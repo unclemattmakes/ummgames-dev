@@ -13,7 +13,14 @@ export default defineConfig({
           exclude: ['tests/**/*.slow.test.mjs'],
         },
       },
-      { test: { name: 'slow', include: ['tests/**/*.slow.test.mjs'], testTimeout: 180_000 } },
+      {
+        test: {
+          name: 'slow',
+          include: ['tests/**/*.slow.test.mjs'],
+          testTimeout: 180_000,
+          hookTimeout: 60_000,
+        },
+      },
     ],
   },
 })

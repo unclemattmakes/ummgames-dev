@@ -13,6 +13,7 @@ import zlib from 'node:zlib'
 import { afterAll, describe, expect, it } from 'vitest'
 import { decodePng, diffPixels, diffPngs } from '../../src/perf/pixels.mjs'
 import {
+  assertGpu,
   DECK,
   diffStills,
   igpuWarning,
@@ -249,5 +250,55 @@ describe('umm-dev perf places', () => {
       1,
       expect.stringContaining('needs ready() and frame(dt)'),
     ])
+  })
+})
+
+describe('a browser with no GPU is refused', () => {
+  /** A browser whose page names `renderer`; it counts the pages and itself closing. */
+  const fake = (/** @type {string | null | Error} */ renderer) => {
+    const seen = { pages: 0, closed: 0 }
+    const browser = {
+      newPage: async () => ({
+        evaluate: async () => {
+          if (renderer instanceof Error) throw renderer
+          return renderer
+        },
+        close: async () => {
+          seen.pages++
+        },
+      }),
+      close: async () => {
+        seen.closed++
+      },
+    }
+    return { browser: /** @type {any} */ (browser), seen }
+  }
+
+  it('hands back one that draws on a card, with the page it opened closed', async () => {
+    const { browser, seen } = fake(
+      'ANGLE (NVIDIA, NVIDIA GeForce RTX 5050 Direct3D11 vs_5_0, D3D11)',
+    )
+    expect(await assertGpu(browser)).toBe(browser)
+    expect(seen).toEqual({ pages: 1, closed: 0 })
+  })
+
+  it('closes one that draws in software or not at all, and says what to do', async () => {
+    for (const r of [
+      'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)',
+      null,
+    ]) {
+      const { browser, seen } = fake(r)
+      await expect(assertGpu(browser)).rejects.toThrow(/has no GPU .*install Chrome.*cpu: true/)
+      expect(seen.closed).toBe(1)
+    }
+  })
+
+  it('closes one whose page cannot open', async () => {
+    const { browser, seen } = fake(null)
+    browser.newPage = async () => {
+      throw new Error('gone')
+    }
+    await expect(assertGpu(browser)).rejects.toThrow('gone')
+    expect(seen.closed).toBe(1)
   })
 })

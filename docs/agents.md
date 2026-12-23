@@ -38,6 +38,9 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
   `umm-dev gpu run --name <task> -- <cmd>`, one lease per run, never nested. `umm-dev gpu status`
   shows who holds the GPU. Never delete lease files by hand, and never set GPU_LEASE_DIR: the lease
   folder belongs to the machine.
+- A tool that draws the game opens its browser with `launchGpuChrome` from `@ummgames/dev/perf`,
+  never Playwright's bare `chromium.launch()`, which draws WebGL on the CPU. Its `cpu` option draws
+  there on purpose: for a short run only, since it starves every other session while it is open.
 - Run test suites plainly (`vitest run`, the check script). They book their workers from the
   machine's CPU pool by themselves; `umm-dev cpu status` shows who has them. Never set
   VITEST_MAX_WORKERS or UMM_CPU_POOL=off to go faster: it takes the CPU from other sessions.
@@ -69,6 +72,7 @@ each copy has moved. Docs: `node_modules/@ummgames/dev/docs/README.md`.
 | Never touch line 1 of a copy | `drift` finds copies by that header, and hashes everything after it. Without the header, the file is no longer a copy: drift cannot see it, and `copy` will refuse to update it. |
 | One file at a time, with `--to` | Without `--to`, a file lands at the default path. The game's own version stays where it was, so two adapters exist and only one is used. |
 | Wrap GPU work in `gpu run` | Two sessions measuring the GPU at once both get wrong numbers, and a capture can drop frames. The lease is machine-wide, so it also covers sessions in other repos. A `gpu run` inside another one waits on itself until its wait limit. |
+| `launchGpuChrome` for a tool that draws the game | Playwright's own headless build has no GPU, even under the lease. It draws in software on most of the machine's threads, so one screenshot tool can starve every other session. See [perf.md](perf.md#launchgpuchromeoptions). |
 | Let suites book their own workers | Each Vitest run would otherwise start a worker for nearly every thread. Two at once starve each other, and slow tests hit their time limits and read as failures. See [cpu.md](cpu.md). |
 | Never bypass a check | The checks exist because something shipped broken once. A bypass hides the problem from the next session too, and CI runs the same check anyway. |
 | `worktree remove`, never `rm -rf` | A worktree can hold junctions into the main checkout (`node_modules`, `public`). A recursive delete can follow them. `remove` unlinks them first, and refuses when uncommitted work, an unreachable commit or a nested worktree would be lost. |

@@ -300,16 +300,56 @@ server and Chrome). Needs `playwright` and `vite` in the game.
 |---|---|
 | `runPlaces(spec, options)` | What the command runs. `options`: `roots` (`{ name, dir }[]`), `out`, and as the flags: `rounds`, `width`, `height`, `deck`, `igpu`, `cpu`, `only`, `port`; also `launchArgs`, `channel`, `warm` (true), `cwd`, `log`. Returns `{ results, table, diffs, errors, warnings, gpu, width, height, cpu }`. A still pair that cannot be compared (a size mismatch) is a diff with an `error`, also in `errors`; the rest still run. |
 | `serveRoot(dir, { port?, configFile?, allow? })` | A checkout on its own Vite dev server, at `127.0.0.1`. Returns `{ url, close }`. |
-| `launchGpuChrome({ igpu?, args?, channel?, headless? })` | Chrome on the GPU, headless by default: the machine's Chrome, then Edge, then Playwright's Chromium. |
+| `launchGpuChrome({ cpu?, igpu?, args?, channel?, headless? })` | The browser for a tool that draws the game: see below. |
+| `assertGpu(browser)` | For a browser launched some other way: returns it, or closes it and throws if WebGL draws in software. |
 | `plainRenderer({ args?, channel? })`, `igpuWarning(plain, low)` | The renderer a plain GPU Chrome draws with; a warning when a low-power run drew on the same one, else null. |
 | `diffStills(out, names, places)` | Each other root's first-round stills against the first root's, writing the diff pictures; a pair that cannot be compared carries its `error`. |
 | `stubFrames`, `countDraws` | Init scripts for `page.addInitScript`: the page's own animation frames never run; `window.__draws` counts every WebGL draw call. |
 | `installFrame(page, frame)`, `measurePlace(page, measure?)` | Put `frame` on the page, then measure where it stands: `{ png, calls, ms }`. |
 | `gpuRenderer(page, canvas?)` | The GPU the canvas draws with, as WebGL names it. |
-| `DECK`, `FRAME_BUDGET_MS`, `GPU_LAUNCH_ARGS`, `IGPU_LAUNCH_ARGS` | `{ width: 1280, height: 800, cpu: 2, igpu: true }`; 1000 / 60; Chrome's flags. |
+| `DECK`, `FRAME_BUDGET_MS`, `GPU_LAUNCH_ARGS`, `IGPU_LAUNCH_ARGS`, `CPU_LAUNCH_ARGS` | `{ width: 1280, height: 800, cpu: 2, igpu: true }`; 1000 / 60; Chrome's flags. |
 | `decodePng(bytes)`, `diffPixels(a, b, { threshold? })`, `diffPngs(a, b)` | The pixel diff, in Node: 8-bit PNGs to RGBA, and `{ differ, over, max, total, share }` with the picture. `threshold` is 16. |
 | `parseRoots`, `passOrder`, `placesTable`, `median` | The pure parts, for a tool of the game's own. |
 | `selfTime`, `formatTop` | As in `@ummgames/dev/testing`: what `perf top` runs. |
+
+### `launchGpuChrome(options?)`
+
+**Every tool that draws the game opens its browser with this.** Playwright's own
+`chromium.launch()` starts a headless build with no GPU. It draws WebGL in software, on most of the
+machine's threads, and it does so even while the tool holds the GPU lease: on one small test page it
+took 6.5 threads for 30 frames a second, against 0.4 threads for 180 in the installed Chrome.
+
+```js
+import { launchGpuChrome } from '@ummgames/dev/perf'
+
+const browser = await launchGpuChrome({ cpu: process.argv.includes('--cpu') })
+```
+
+```sh
+pnpm exec umm-dev gpu run --name my-game-shots -- node tools/shots.mjs   # on the GPU
+node tools/shots.mjs --cpu                                               # in software, no lease
+```
+
+It starts the machine's Chrome, then Edge, then Playwright's Chromium, with `GPU_LAUNCH_ARGS`. Then
+it asks WebGL what it draws with, and throws if that is SwiftShader, another software renderer or
+nothing. It returns Playwright's `Browser`.
+
+| Option | Value | Default | What it does |
+|---|---|---|---|
+| `cpu` | boolean | `false` | Draws in software on purpose (`CPU_LAUNCH_ARGS`), with no check. For a short run without the lease. |
+| `igpu` | boolean | `false` | Adds `IGPU_LAUNCH_ARGS`. Ignored with `cpu`. |
+| `args` | string array | `[]` | More Chrome flags, after the kit's. |
+| `channel` | string | Chrome, then Edge, then Playwright's Chromium | Only this Playwright channel. |
+| `headless` | boolean | `true` | `false` opens a window. |
+
+**`cpu` is for a short run, or a machine with no GPU.** It needs no lease, but it takes most of the
+machine's threads for as long as the page is open, and other sessions' test suites then fail on
+timeouts. For anything longer than a minute, wait for the lease.
+
+**The two renderers differ by a few pixels.** Take a before and an after with the same one.
+
+**A tool that draws no game** does not need it: a page of plain HTML or images, a 2D canvas, or a
+sound render. Those can use Playwright's own launch and no lease.
 
 ## `runtime/dev/perf-handle.ts`
 
