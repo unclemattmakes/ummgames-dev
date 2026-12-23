@@ -540,6 +540,18 @@ each.
 4. **The finishes.** `umm-dev copy ui/pixel-ui.css`, and load it first. Take one finish at a time:
    add the class in the markup, delete the game's rule, compare the screen with the specimen page. Keep the game's colours by
    setting the variables above. Delete the gunmetal picture and its script last.
+   A game with many sheets of its own puts them in a cascade layer under this one, so no old
+   selector beats a finish however long it is:
+
+   ```css
+   @layer layout, kit;
+   @import "./hud.css" layer(layout);
+   @import "./pixel-ui.css" layer(kit);
+   @import "./livery.css";
+   ```
+
+   What the game wants to win, its own colours for a key, stays in a sheet with no layer. An
+   `!important` in a layer beats one outside it, so take those out first.
 5. **The icons.** If the game has a set of line drawings, name it in `pixelIcons` and run
    `umm-dev pixel-icons`. Move drawings the game made by hand into a file for `pixelIcons.hand`.
 6. **The people and the rest,** if the game has its own. Keep its hats and its coats, as drawings passed to
