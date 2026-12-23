@@ -30,8 +30,8 @@ const HELP = `usage: umm-dev pixel-font [--family <name>] [--out <dir>] [--small
   --tall <file>    the same, over the tall face
   --sheet <png>    also draw every face on one picture, to look at
   --text <words>   a line for the sheet, in place of the usual ones (may be given again)
-  --specimen <html>  also write one page with both faces, every finish and every state of a
-                   key, to open in a browser (?px=3 for another size)
+  --specimen <html>  also write one page with both faces, every finish, every state of a key
+                   and the little people, to open in a browser (?px=3 for another size)
 
   settings come from the game's umm-dev.config.mjs, and an option here wins:
     pixelFont: { family, out, small, bold, tall }
@@ -105,8 +105,11 @@ export async function run(argv, ctx) {
     const read = (/** @type {string} */ f) =>
       fs.readFileSync(path.join(out, `${slugOf(family)}-${f}.woff2`))
     const file = path.resolve(cfg.root, flags.specimen)
+    const sheet = (/** @type {string} */ f) =>
+      fs.readFileSync(new URL(`../../runtime/ui/${f}`, import.meta.url), 'utf8')
     const html = specimen({
-      css: fs.readFileSync(new URL('../../runtime/ui/pixel-ui.css', import.meta.url), 'utf8'),
+      css: sheet('pixel-ui.css'),
+      people: sheet('pixel-people.css'),
       family,
       fonts: { small: read('small-400'), bold: read('small-800'), tall: read('tall') },
     })

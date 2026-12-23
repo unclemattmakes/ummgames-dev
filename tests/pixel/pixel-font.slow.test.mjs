@@ -23,7 +23,7 @@ const js = (/** @type {string} */ f) =>
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText
 
-const PAGE = `<!doctype html><link rel="stylesheet" href="/pixel-ui.css"><style>
+const PAGE = `<!doctype html><html class="px-calm"><link rel="stylesheet" href="/pixel-ui.css"><link rel="stylesheet" href="/pixel-people.css"><style>
 @font-face { font-family: 'Toy Small'; font-weight: 100 500; src: url(/toy-small-400.woff2) }
 @font-face { font-family: 'Toy Small'; font-weight: 600 900; src: url(/toy-small-800.woff2) }
 @font-face { font-family: 'Toy Tall'; font-weight: 100 900; src: url(/toy-tall.woff2) }
@@ -45,11 +45,28 @@ body { margin: 0 }
 <button class="px-key px-key-poor px-type" style="--x:6;--y:198;--wide:40;--high:18">Poor</button>
 <button class="px-key px-key-wait px-type" style="--done:.6;--x:52;--y:198;--wide:41;--high:18">Wait</button>
 <button class="px-key px-key-go px-key-wait px-type" disabled style="--done:.33;--x:99;--y:198;--wide:44;--high:18">Wait</button>
-<div id="gem" style="--x:120;--y:72;--wide:20;--high:18"></div>
+<div id="gem" class="art" style="--x:120;--y:72;--wide:20;--high:18"></div>
+<button class="px-key px-key-picked px-type" style="--x:8;--y:228;--wide:40;--high:18">Pick</button>
+<div class="px-tile" style="--x:58;--y:228;--wide:56;--high:20">Monday</div>
+<div class="px-tile px-tile-on" style="--x:120;--y:228;--wide:56;--high:20">Today</div>
+<div class="px-bar" style="--done:.43;--x:6;--y:256;--wide:61;--high:6"></div>
+<div class="px-cap" style="--x:74;--y:254;--wide:30;--high:20">Go</div>
+<div class="px-mark" style="right:auto;--x:112;--y:256;--wide:9;--high:10;padding:0">!</div>
+<div class="px-say" style="--x:136;--y:256;--wide:46;--high:20">Hello</div>
+<div id="one" class="art" style="--x:6;--y:272;--wide:22;--high:22;padding:0"></div>
+<div id="two" class="art" style="--n:2;--x:40;--y:280;--wide:44;--high:44;padding:0"></div>
+<div id="card" class="px-paper" style="--x:100;--y:316;--wide:80;--high:14"></div>
 </div><script type="module">
 import { setPixels } from '/pixel.js'
 import { grid, gridSvg } from '/pixel-grid.js'
+import { lookOf, personSvg, SPANNER } from '/pixel-people.js'
+import { crew, fitCrew, hopLetters, podium } from '/pixel-crew.js'
 setPixels()
+Object.assign(window, { crew, fitCrew, hopLetters, lookOf, personSvg, podium })
+document.querySelector('#one').innerHTML = personSvg({ look: lookOf(1), mood: 'plain', hat: 'goggles', held: SPANNER })
+document.querySelector('#two').innerHTML = personSvg({ look: lookOf(2), mood: 'sad', hat: 'helmet' })
+document.querySelector('#card').innerHTML = crew(podium([3, 4, 5].map((n) => personSvg({ look: lookOf(n), hat: 'cap' }))))
+document.querySelector('#card').dataset.crew = 1
 document.querySelector('#gem').innerHTML = gridSvg(grid('.kkkk. kyyyyk kywyyk .kyyk. ..kk..'), { k: '#181828', y: '#f8d028', w: '#f8f8f8' })
 await Promise.all(['400 20px "Toy Small"', '800 20px "Toy Small"', '40px "Toy Tall"'].map((f) => document.fonts.load(f)))
 window.ready = true
@@ -58,7 +75,7 @@ window.ready = true
 /** A browser dithers a gradient by a level or two, inside a flat band too. */
 const SLACK = 4
 /** The part of the page that is drawn on, in UI pixels. */
-const [WIDE, HIGH] = [190, 222]
+const [WIDE, HIGH] = [190, 336]
 
 const game = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-pixel-ui-'))
 const fonts = path.join(game, 'src/ui/fonts')
@@ -91,12 +108,13 @@ async function open(context) {
   await page.route(`${ORIGIN}/**`, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1)
     if (!name) return route.fulfill({ contentType: 'text/html', body: PAGE })
-    if (name === 'pixel-ui.css')
+    if (name.endsWith('.css'))
       return route.fulfill({ contentType: 'text/css', body: runtime(name) })
     if (name.endsWith('.js'))
       return route.fulfill({
         contentType: 'text/javascript',
-        body: js(name.replace('.js', '.ts')),
+        // A browser needs the file's whole name, which a game's bundler finds for itself.
+        body: js(name.replace('.js', '.ts')).replace(/from '\.\/([\w-]+)'/g, "from '/$1.js'"),
       })
     if (name.endsWith('.woff2'))
       return route.fulfill({ contentType: 'font/woff2', path: path.join(fonts, name) })
@@ -151,7 +169,7 @@ async function shots(dpr, n) {
     }
     const words = await shoot('words')
     await page.evaluate(() => {
-      for (const e of document.querySelectorAll('#hud > :not(#gem)')) e.textContent = ''
+      for (const e of document.querySelectorAll('#hud > :not(.art, #card)')) e.textContent = ''
     })
     return { words, bare: await shoot('bare') }
   } finally {
@@ -246,6 +264,43 @@ describe('the pixel UI on a screen', () => {
       expect(((await key.boundingBox())?.y ?? 0) - (up?.y ?? 0), name).toBe(gives)
       await page.mouse.up()
     }
+    await page.close()
+  })
+
+  it('a crew takes the room there is, and stands still for a player who asked for that', async () => {
+    const page = await open(await browser.newContext({ viewport: { width: 1280, height: 720 } }))
+    const sizes = await page.evaluate(() => {
+      const w = /** @type {any} */ (window)
+      document.body.innerHTML = '<div id="on" class="px-paper"></div>'
+      const card = /** @type {HTMLElement} */ (document.querySelector('#on'))
+      card.innerHTML = `${w.crew(w.personSvg({ look: w.lookOf(1) }).repeat(4))}<b class="px-hop">Job done!</b>`
+      w.hopLetters(card)
+      const at = (/** @type {number} */ top, /** @type {number} */ wide) => {
+        card.style.cssText = `position:absolute;height:60px;left:20px;top:${top}px;width:${wide}px`
+        const n = w.fitCrew(card)
+        const who = card.querySelector('.px-person')?.getBoundingClientRect()
+        return [n, card.dataset.crew, who?.width, Math.round(top - (who?.bottom ?? 0))]
+      }
+      return {
+        // Room for two to one, for one, for none, and a card too narrow for four at two to one.
+        at: [at(200, 500), at(80, 500), at(20, 500), at(200, 250)],
+        title: card.querySelector('.px-hop')?.getAttribute('aria-label'),
+      }
+    })
+    expect(sizes.at).toEqual([
+      [2, '2', 88, 2],
+      [1, '1', 44, 2],
+      [0, '0', 0, 20],
+      [1, '1', 44, 2],
+    ])
+    expect(sizes.title).toBe('Job done!')
+    const moving = () =>
+      page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
+    expect(await moving(), 'px-calm').toBe(0)
+    await page.evaluate(() => document.documentElement.classList.remove('px-calm'))
+    expect(await moving()).toBeGreaterThan(8)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await moving(), 'the system’s setting').toBe(0)
     await page.close()
   })
 

@@ -11,7 +11,9 @@ const load = (rel) =>
 
 const { PANEL_PIXEL, panelZoom, pixelSize, setPixels } = await load('ui/pixel.ts')
 const { grid, gridFaults, gridPaths, gridSvg, gridUrl, hangGrids } = await load('ui/pixel-grid.ts')
-const css = fs.readFileSync(new URL('../../runtime/ui/pixel-ui.css', import.meta.url), 'utf8')
+const read = (/** @type {string} */ f) =>
+  fs.readFileSync(new URL(`../../runtime/ui/${f}`, import.meta.url), 'utf8')
+const css = read('pixel-ui.css')
 
 describe('pixelSize', () => {
   it('is these sizes on these screens', () => {
@@ -210,12 +212,15 @@ describe('pictures drawn as letters', () => {
   })
 })
 
-describe('pixel-ui.css', () => {
-  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+describe.each([
+  ['pixel-ui.css', ['2px']],
+  ['pixel-people.css', []],
+])('%s', (file, lengths) => {
+  const rules = read(file).replace(/\/\*[\s\S]*?\*\//g, '')
 
   it('uses only colours a 16-bit console could make', () => {
     const hexes = [...rules.matchAll(/#([0-9a-f]{3,8})\b/gi)].map((m) => m[1] ?? '')
-    expect(hexes.length).toBeGreaterThan(30)
+    expect(hexes.length).toBeGreaterThan(5)
     for (const hex of hexes) {
       expect(hex).toHaveLength(6)
       for (const i of [0, 2, 4]) expect(Number.parseInt(hex.slice(i, i + 2), 16) % 8, hex).toBe(0)
@@ -225,9 +230,43 @@ describe('pixel-ui.css', () => {
   it('names no size but the UI pixel, and rounds, blurs and slants nothing', () => {
     // A length in screen pixels is only ever the starting value of --px.
     const bare = rules.replace(/url\("[^"]*"\)/g, '').match(/\b[\d.]+px\b/g) ?? []
-    expect([...new Set(bare)]).toEqual(['2px'])
+    expect([...new Set(bare)]).toEqual(lengths)
     expect(rules).not.toMatch(/border-radius:\s*[^0;\s]|blur\(|italic|oblique/)
   })
+
+  it('styles only its own classes, so a game loads it with nothing changed', () => {
+    // A keyframe's steps are not selectors.
+    const flat = rules.replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')
+    const selectors = [...flat.matchAll(/([^{};]+)\{/g)]
+      .map((m) => (m[1] ?? '').trim())
+      .filter((s) => s && !s.startsWith('@'))
+      // A comma inside brackets joins what one selector says; one outside starts the next.
+      .flatMap((s) => s.split(/,(?![^(]*\))/))
+      .map((s) => s.trim())
+    expect(selectors.length).toBeGreaterThan(15)
+    for (const s of selectors)
+      expect(s).toMatch(
+        /^(\.px-|:where\(:root(, \.px-zoom)?\)$|\[data-crew="[12]"\]( > \.px-crew)?$)/,
+      )
+  })
+
+  it('stops every movement that never ends, for the system’s setting and for px-calm', () => {
+    const [still = ''] = rules.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*$/) ?? []
+    const moving = [...rules.matchAll(/([^{};]+)\{[^{}]*animation:[^;]*infinite/g)].map((m) =>
+      (m[1] ?? '').trim(),
+    )
+    expect(moving.length).toBeGreaterThan(2)
+    for (const s of moving) {
+      // Someone's mood is on the same element as `px-person`, so the later rule there stops it.
+      const by = /^\.px-(happy|plain|sad)$/.test(s) ? '.px-person' : s
+      expect(still, s).toContain(by)
+      expect(rules, s).toContain(`.px-calm ${by.replace('.px-happy ', '')}`)
+    }
+  })
+})
+
+describe('the keys', () => {
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
 
   it('keeps every word on a key at 4.5 to 1, on each band it can stand on', () => {
     /** The declarations of a rule, by its selector. @param {string} selector */
@@ -263,16 +302,5 @@ describe('pixel-ui.css', () => {
       const { color = '', background = '' } = rule(plate)
       expect(contrast(color, background), plate).toBeGreaterThan(4.5)
     }
-  })
-
-  it('styles only its own classes, so a game loads it with nothing changed', () => {
-    const selectors = [...rules.matchAll(/([^{};]+)\{/g)]
-      .map((m) => (m[1] ?? '').trim())
-      .filter((s) => s && !s.startsWith('@'))
-    expect(selectors.length).toBeGreaterThan(15)
-    for (const s of selectors)
-      expect(s, s).toMatch(
-        /^(\.px-[\w-]+(::?[\w-]+(\([:.][\w-]+(, \.px-[\w-]+)*\))?)*|:where\(:root(, \.px-zoom)?\))$/,
-      )
   })
 })

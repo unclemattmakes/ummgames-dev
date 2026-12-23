@@ -1,6 +1,7 @@
 /* The finishes of a 16-bit console game's UI, drawn in the UI's own pixel, `--px` (pixel.ts):
-   a gauge, a key, paper and metal type. docs/pixel-ui.md in the kit shows each and says how a game
-   wires them. Load this before the game's own sheets: every rule is one class, so theirs win.
+   a gauge, a key, paper and metal type, and the small things on them: a tile, a bar, a key cap, a mark.
+   docs/pixel-ui.md in the kit shows each and says how a game wires them. Load this before the game's own
+   sheets: every rule is one class, so theirs win.
 
    - Everything is a whole number of `--px`. 1em is ten of them at `--t1`, so 0.1em is one pixel. The
      small face is only ever set at `--t1` and the tall one (capitals only) at `--t2` or `--t3`. Never
@@ -26,6 +27,7 @@
   --ui-char: #181828;
   --ui-paper: #f8f0e0;
   --ui-paper-lip: #c8b898;
+  --ui-tile: #e0d8c8;
   /* What is glanced at: a gauge's rim, and the dark line inside it. */
   --ui-rim: #8898a8;
   --ui-well: #182028;
@@ -195,6 +197,21 @@
   outline: var(--px) solid var(--ui-white);
   outline-offset: calc(var(--px) * 2);
 }
+/* The one a pad's stick or the arrow keys have picked, where the game moves the choice itself: the same
+   ring, turning from white to sky and back so an eye across the room finds it. */
+.px-key-picked {
+  --ring: 0 0 0 calc(var(--px) * 4) var(--ui-ink);
+  position: relative;
+  z-index: 1;
+  outline: var(--px) solid var(--ui-white);
+  outline-offset: calc(var(--px) * 2);
+  animation: px-picked 0.8s steps(1) infinite;
+}
+@keyframes px-picked {
+  50% {
+    outline-color: #40c8f8;
+  }
+}
 /* Not to be pressed: one flat plate of stone, with no lip to go down. One that is recharging looks it,
    disabled or not. */
 .px-key:disabled:not(.px-key-wait) {
@@ -288,6 +305,131 @@
     0 calc(var(--px) * 4) 0 var(--ui-ink);
 }
 
+/* ---- What stands on paper. ---- */
+
+/* A row or a card of its own, sunk a pixel into the sheet. */
+.px-tile {
+  background: var(--ui-tile);
+  color: var(--ui-char);
+  box-shadow:
+    inset var(--px) var(--px) 0 var(--ui-paper-lip),
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ui-white);
+}
+/* The one that matters now: today, the next job, the player's own row. */
+.px-tile-on {
+  background: #f8f0a0;
+  box-shadow:
+    inset 0 0 0 var(--px) #f8a800,
+    0 var(--px) 0 #c07800;
+}
+/* How far along: a dark trough, and three bands from the left as `--done` goes from 0 to 1. A game's own
+   colour sets the three. */
+.px-bar {
+  --hi: #f8f080;
+  --mid: #f8d020;
+  --lo: #f89800;
+  position: relative;
+  overflow: clip;
+  background: #303040;
+  box-shadow: 0 0 0 var(--px) var(--ui-ink);
+}
+.px-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--hi) 0 34%, var(--mid) 34% 67%, var(--lo) 67%);
+  transform: translateX(calc((var(--done, 0) - 1) * 100%));
+}
+@supports (transform: translateX(round(down, 1%, 2px))) {
+  .px-bar::before {
+    background: linear-gradient(
+      var(--hi) 0 round(34%, var(--px)),
+      var(--mid) 0 round(67%, var(--px)),
+      var(--lo) 0
+    );
+    transform: translateX(round(down, (var(--done, 0) - 1) * 100%, var(--px)));
+  }
+}
+/* A key or a pad's button as it is on the thing in the player's hands, in a line of help. */
+.px-cap {
+  background: #d0d0e0;
+  color: var(--ui-ink);
+  font: 800 var(--t1) / 1.2 var(--f1);
+  text-shadow: none;
+  box-shadow:
+    inset var(--px) var(--px) 0 var(--ui-white),
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 #8080a0,
+    0 0 0 var(--px) var(--ui-ink);
+}
+
+/* ---- Look here. ---- */
+
+/* An arrow bobbing over the one key worth pressing. It is drawn in `::after`, so not on a key that is
+   recharging, which clips. */
+.px-point {
+  position: relative;
+}
+.px-point::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--px));
+  width: calc(var(--px) * 9);
+  height: calc(var(--px) * 6);
+  margin-left: calc(var(--px) * -4.5);
+  background:
+    linear-gradient(var(--ui-char), var(--ui-char)) 50% 0 / 100% calc(var(--px) * 2) no-repeat,
+    linear-gradient(var(--ui-char), var(--ui-char)) 50% calc(var(--px) * 2) / calc(var(--px) * 7)
+    var(--px) no-repeat,
+    linear-gradient(var(--ui-char), var(--ui-char)) 50% calc(var(--px) * 3) / calc(var(--px) * 5)
+    var(--px) no-repeat,
+    linear-gradient(var(--ui-char), var(--ui-char)) 50% calc(var(--px) * 4) / calc(var(--px) * 3)
+    var(--px) no-repeat,
+    linear-gradient(var(--ui-char), var(--ui-char)) 50% calc(var(--px) * 5) / var(--px) var(--px)
+    no-repeat;
+  pointer-events: none;
+  animation: px-bob 0.7s steps(1) infinite;
+}
+/* A red mark on the corner of a key that has something behind it, `!` or a count, in a `position:
+   relative` parent. */
+.px-mark {
+  position: absolute;
+  right: calc(var(--px) * -4);
+  top: calc(var(--px) * -5);
+  min-width: calc(var(--px) * 9);
+  height: calc(var(--px) * 10);
+  background: #d02840;
+  color: var(--ui-white);
+  font: 800 var(--t1) / calc(var(--px) * 10) var(--f1);
+  text-align: center;
+  text-shadow: none;
+  box-shadow:
+    0 calc(var(--px) * -1) 0 var(--ui-ink),
+    0 var(--px) 0 var(--ui-ink),
+    calc(var(--px) * -1) 0 0 var(--ui-ink),
+    var(--px) 0 0 var(--ui-ink);
+  animation: px-bob 0.7s steps(1) infinite;
+}
+@keyframes px-bob {
+  50% {
+    transform: translateY(calc(var(--px) * 2));
+  }
+}
+
+/* ---- The game behind a card. ----
+   Every other pixel of it goes dark, the way a console with no see-through colour did it, so the card is
+   the thing lit. After a win it goes light instead. */
+.px-veil {
+  background:
+    repeating-conic-gradient(rgba(16, 8, 40, 0.62) 0 25%, rgba(16, 8, 40, 0.3) 0 50%) 0 0 /
+    calc(var(--px) * 2) calc(var(--px) * 2);
+}
+.px-veil-lit {
+  background:
+    repeating-conic-gradient(rgba(248, 248, 200, 0.42) 0 25%, transparent 0 50%) 0 0 /
+    calc(var(--px) * 2) calc(var(--px) * 2);
+}
+
 /* ---- Metal type: the big words and numbers over the game. ----
    Flat bands clipped to the letters, and again on each line. For the tall face at `--t2` or `--t3`: a
    line is 0.8em, 16 rows of it, so a band's edge at a multiple of 0.05em is on a row. Gold is what is
@@ -337,4 +479,18 @@
     0 calc(var(--px) * 2) 0 var(--ui-ink),
     var(--px) calc(var(--px) * 2) 0 var(--ui-ink),
     calc(var(--px) * -1) calc(var(--px) * 2) 0 var(--ui-ink);
+}
+
+/* ---- Less movement: the system's setting, or a game's own, as `px-calm` on the page. ---- */
+.px-calm .px-key-picked,
+.px-calm .px-point::after,
+.px-calm .px-mark {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .px-key-picked,
+  .px-point::after,
+  .px-mark {
+    animation: none;
+  }
 }

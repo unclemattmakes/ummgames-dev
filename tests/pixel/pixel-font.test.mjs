@@ -9,7 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { fontArgs, PIXEL_FONT_DEFAULTS, pythonExe, slugOf } from '../../src/pixel/font.mjs'
-import { holdStates, specimen } from '../../src/pixel/specimen.mjs'
+import { holdStates, peopleScript, specimen } from '../../src/pixel/specimen.mjs'
 
 const BIN = fileURLToPath(new URL('../../bin/umm-dev.mjs', import.meta.url))
 const game = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-pixel-font-'))
@@ -82,8 +82,24 @@ describe('pixel-font', () => {
     // Every class the sheet has is on the page, so a new one cannot be left off it.
     const classes = new Set([...css.matchAll(/^\s*\.(px-[\w-]+)/gm)].map((m) => m[1] ?? ''))
     const body = page.slice(page.indexOf('<body'))
-    for (const c of classes) if (c !== 'px-art') expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
+    for (const c of classes)
+      if (c !== 'px-art' && c !== 'px-calm') expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
     expect(page).not.toMatch(/(src|href)="|url\((?!"data:)/)
+  })
+
+  it('draws the little people on that page with the kit’s own code, as one plain script', () => {
+    const read = (/** @type {string} */ f) =>
+      fs.readFileSync(new URL(`../../runtime/ui/${f}`, import.meta.url), 'utf8')
+    const font = Buffer.from('font')
+    const fonts = { small: font, bold: font, tall: font }
+    const css = read('pixel-ui.css')
+    const page = specimen({ css, people: read('pixel-people.css'), family: 'Toy', fonts })
+    const script = peopleScript()
+    expect(script).not.toMatch(/^\s*(import|export|interface) /m)
+    expect(page).toContain(script)
+    expect(() => new Function(script)).not.toThrow()
+    expect(page).toContain('id="people"')
+    expect(specimen({ css, family: 'Toy', fonts })).not.toContain('id="people"')
   })
 
   it('says what is missing without Python, and exits 2 on a mistyped option', () => {

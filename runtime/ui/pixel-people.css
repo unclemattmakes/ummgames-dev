@@ -1,0 +1,286 @@
+/* The little people (pixel-people.ts) and where they stand (pixel-crew.ts): on a card, on a podium, or
+   beside a bubble, with a title whose letters hop in and confetti for a win. docs/pixel-ui.md in the kit
+   shows them. Load this after pixel-ui.css and before the game's own sheets.
+
+   Everything is a whole number of `--px`, and moves by whole pixels a step at a time. It all stops under
+   the system's reduced motion, and under `px-calm` on the page, for a game with a setting of its own.
+   Two numbers are the game's to set on any of it: `--n`, UI pixels to each of a person's own (1 or 2),
+   and `--late`, a negative time, so a crowd does not hop as one. */
+
+.px-person {
+  display: block;
+  flex: none;
+  width: calc(var(--px) * 22 * var(--n, 1));
+  height: calc(var(--px) * 22 * var(--n, 1));
+  overflow: visible;
+}
+/* A cheer: arms down and arms up, turned over half a second each, and a hop on the second. */
+.px-up {
+  visibility: hidden;
+}
+.px-happy {
+  animation: px-hop 0.8s steps(1) var(--late, 0s) infinite;
+}
+.px-happy .px-dn {
+  animation: px-frame-dn 0.8s steps(1) var(--late, 0s) infinite;
+}
+.px-happy .px-up {
+  animation: px-frame-up 0.8s steps(1) var(--late, 0s) infinite;
+}
+/* A breath, and a longer one. */
+.px-plain {
+  animation: px-sigh 1.6s steps(1) var(--late, 0s) infinite;
+}
+.px-sad {
+  animation: px-sigh 2.4s steps(1) var(--late, 0s) infinite;
+}
+@keyframes px-hop {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(calc(var(--px) * -2 * var(--n, 1)));
+  }
+  62% {
+    transform: translateY(calc(var(--px) * -4 * var(--n, 1)));
+  }
+  86% {
+    transform: translateY(calc(var(--px) * -2 * var(--n, 1)));
+  }
+}
+@keyframes px-sigh {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(var(--px));
+  }
+}
+@keyframes px-frame-dn {
+  0%,
+  100% {
+    visibility: visible;
+  }
+  50% {
+    visibility: hidden;
+  }
+}
+@keyframes px-frame-up {
+  0%,
+  100% {
+    visibility: hidden;
+  }
+  50% {
+    visibility: visible;
+  }
+}
+
+/* ---- On top of a card. ----
+   Over its top edge, so they take no room in it. Nobody is there until `fitCrew` has measured the room
+   and said so on the card. */
+.px-crew {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + var(--px));
+  left: 0;
+  align-items: flex-end;
+  justify-content: center;
+  gap: calc(var(--px) * 3);
+  pointer-events: none;
+}
+[data-crew="1"],
+[data-crew="2"] {
+  position: relative;
+  overflow: visible;
+}
+[data-crew="1"] > .px-crew,
+[data-crew="2"] > .px-crew {
+  display: flex;
+}
+[data-crew="2"] > .px-crew {
+  --n: 2;
+}
+.px-crew > :nth-child(2) {
+  --late: -0.3s;
+}
+.px-crew > :nth-child(3) {
+  --late: -0.55s;
+}
+
+/* The first three on their steps, close together. The gold one is the highest. */
+.px-crew:has(> .px-step) {
+  gap: 0;
+}
+.px-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.px-step > i {
+  box-sizing: border-box;
+  width: calc(var(--px) * (6 + 20 * var(--n, 1)));
+  box-shadow: inset 0 0 0 var(--px) var(--ui-char);
+}
+.px-step-1 > i {
+  height: calc(var(--px) * 8);
+  background: linear-gradient(
+    #f8f080 0 calc(var(--px) * 2),
+    #f8d020 0 calc(var(--px) * 6),
+    #f8a800 0
+  );
+}
+.px-step-2 {
+  --late: -0.35s;
+}
+.px-step-2 > i {
+  height: calc(var(--px) * 5);
+  background: linear-gradient(#f8f8f8 0 calc(var(--px) * 2), #d0d8e8 0);
+}
+.px-step-3 {
+  --late: -0.6s;
+}
+.px-step-3 > i {
+  height: calc(var(--px) * 3);
+  background: #e8a068;
+}
+/* The one who came fourth, on the ground and a little apart. */
+.px-step-4 {
+  margin-left: calc(var(--px) * 8);
+}
+
+/* ---- Something to say. ----
+   A white bubble with its corners cut. The tail is three steps, toward whoever stands at its left. */
+.px-say {
+  position: relative;
+  display: block;
+  padding: calc(var(--px) * 3) calc(var(--px) * 6) calc(var(--px) * 4);
+  background: var(--ui-white);
+  color: var(--ui-char);
+  font-size: var(--t1);
+  line-height: 1.2;
+  text-align: left;
+  text-shadow: none;
+  box-shadow:
+    0 calc(var(--px) * -1) 0 var(--ui-char),
+    0 var(--px) 0 var(--ui-char),
+    calc(var(--px) * -1) 0 0 var(--ui-char),
+    var(--px) 0 0 var(--ui-char);
+}
+.px-say::before {
+  --lit: linear-gradient(var(--ui-white), var(--ui-white));
+  content: "";
+  position: absolute;
+  right: 100%;
+  bottom: calc(var(--px) * 5);
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  background:
+    var(--lit) 100% 0 / calc(var(--px) * 4) var(--px) no-repeat,
+    var(--lit) 100% var(--px) / calc(var(--px) * 3) var(--px) no-repeat,
+    var(--lit) 100% calc(var(--px) * 2) / calc(var(--px) * 2) var(--px) no-repeat;
+  filter: drop-shadow(calc(var(--px) * -1) 0 0 var(--ui-char))
+    drop-shadow(0 var(--px) 0 var(--ui-char));
+  clip-path: inset(calc(var(--px) * -1) 0 calc(var(--px) * -2) calc(var(--px) * -2));
+}
+.px-say-right::before {
+  right: auto;
+  left: 100%;
+  scale: -1 1;
+}
+
+/* ---- A title that hops in, a letter after a letter (`hopLetters`). ----
+   A card drawn again is not news: put `px-again` on what holds it, and nothing hops or falls twice. */
+.px-hop {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  white-space: pre;
+}
+.px-hop > i {
+  font-style: normal;
+  animation: px-letter 0.4s steps(6) calc(var(--i) * 35ms) backwards;
+}
+@keyframes px-letter {
+  0% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(calc(var(--px) * -5));
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* ---- Confetti: squares of the UI's pixel, twice down the card and gone. ---- */
+.px-confetti {
+  position: absolute;
+  inset: 0;
+}
+.px-confetti > i {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  bottom: 100%;
+  width: calc(var(--px) * 3);
+  height: calc(var(--px) * 3);
+  background: #f878a8;
+  opacity: 0;
+  animation: px-fall 2.2s steps(25) calc(var(--i) * 70ms) 2;
+}
+.px-confetti > i:nth-child(4n + 1) {
+  background: #58c8f8;
+}
+.px-confetti > i:nth-child(4n + 2) {
+  width: calc(var(--px) * 2);
+  background: #f8d840;
+}
+.px-confetti > i:nth-child(4n + 3) {
+  height: calc(var(--px) * 2);
+  background: #70d870;
+}
+@keyframes px-fall {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc((var(--x) - 50) * var(--px) * 0.3), calc(var(--px) * 150));
+    opacity: 0;
+  }
+}
+
+/* ---- Nothing new, and less movement. ---- */
+.px-again .px-hop > i {
+  animation: none;
+}
+.px-again .px-confetti {
+  display: none;
+}
+.px-calm .px-person,
+.px-calm .px-up,
+.px-calm .px-dn,
+.px-calm .px-hop > i {
+  animation: none;
+}
+.px-calm .px-confetti {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .px-person,
+  .px-happy .px-up,
+  .px-happy .px-dn,
+  .px-hop > i {
+    animation: none;
+  }
+  .px-confetti {
+    display: none;
+  }
+}
