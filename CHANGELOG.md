@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.38.0 (2026-12-26)
+
+A playtest page can hand a game its session id, so a stranger's answer, stats and recording are read together.
+
+- **New in `runtime/stats/client.ts`: `playtestId()` and `pageSessionId()`.** A page that gives strangers a game to
+  try opens it at `#playtest=<id>`. The game calls `pageSessionId()` in place of `sessionId()` and gets that id
+  once; a reload gets one of its own.
+- **New in `runtime/stats/batch.ts`: `PLAYTEST_MARK`, `PLAYTEST_SITE` and `isPlaytestSid()`.** The id's last eight
+  characters say it is a playtest, so there is no new field and no Worker to deploy.
+- **Changed: `parseStored` and `umm-dev tapes list` give such a session the site `playtest`.** A report by site no
+  longer counts it with the game's own visitors. No id made before this ends in the mark, but for one in four
+  billion.
+- **New in `@ummgames/dev/stats`:** the same three names, for a tool with no game's copy.
+- **To take it:** `umm-dev copy --force stats/batch.ts` and `stats/client.ts`, then call `pageSessionId()` once where
+  the game called `sessionId()`.
+- **Docs:** [docs/stats.md](docs/stats.md#playtests).
+
 ## 0.37.0 (2026-12-25)
 
 The pixel UI on a canvas, for a picture that leaves the page. Two games had drawn it for themselves.

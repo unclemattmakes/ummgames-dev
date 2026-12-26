@@ -11,6 +11,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { moduleVite } from '../vite/game.mjs'
+import { isPlaytestSid, PLAYTEST_SITE } from './index.mjs'
 
 /**
  * A piece and a joined run, as much as this file reads of them (runtime/stats/tape-chunk.ts).
@@ -124,7 +125,11 @@ export function runsOnDisk(cache, days, chunk) {
           id: `${piece.sid.slice(0, 8)}-${piece.run}`,
           sid: piece.sid,
           run: piece.run,
-          site: typeof raw.site === 'string' ? raw.site : '',
+          site: isPlaytestSid(piece.sid)
+            ? PLAYTEST_SITE
+            : typeof raw.site === 'string'
+              ? raw.site
+              : '',
           at,
           pieces: [],
         }

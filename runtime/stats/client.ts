@@ -20,8 +20,10 @@ import {
   type Batch,
   type Device,
   type EventBase,
+  isPlaytestSid,
   MAX_EVENTS,
   MAX_T,
+  PLAYTEST_MARK,
   type Unstamped,
 } from './batch'
 
@@ -115,6 +117,50 @@ export function sessionId(): string {
   const b = new Uint8Array(16)
   crypto.getRandomValues(b)
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+/** A session id for a playtest: random like any other, with the ending that says so. */
+export const playtestId = (): string => sessionId().slice(0, -PLAYTEST_MARK.length) + PLAYTEST_MARK
+
+/** The name in the address's fragment that carries a playtest's id: `#playtest=<id>`. */
+export const PLAYTEST_KEY = 'playtest'
+
+/** The part of `window` `pageSessionId` needs, so a test can hand in its own. */
+export interface SessionPage {
+  readonly location: { readonly href: string }
+  readonly history: Pick<History, 'state' | 'replaceState'>
+}
+
+/**
+ * This page load's session id: the one a playtest page handed over in the fragment
+ * (`#playtest=<id>`), else `sessionId()`. Call it once a page load and keep the answer.
+ *
+ * An id is good for one load. A second load under it would start again at batch 0 and overwrite
+ * the first load's in the bucket, so the id comes off the address as it is read and `#playtest`
+ * stays: a reload finds that, and gets an id of its own that still ends in the mark. A fragment
+ * with an id this file did not make gets a fresh one the same way.
+ *
+ * A fragment and not a query: it never reaches a server, and a game's flags are in the query.
+ */
+export function pageSessionId(page: SessionPage = window): string {
+  let url: URL
+  try {
+    url = new URL(page.location.href)
+  } catch {
+    return sessionId()
+  }
+  const m = /^#playtest(?:=(.*))?$/.exec(url.hash)
+  if (!m) return sessionId()
+  const given = m[1]
+  if (given === undefined) return playtestId()
+  url.hash = PLAYTEST_KEY
+  try {
+    page.history.replaceState(page.history.state, '', url)
+  } catch {
+    // The address could not be changed, so a reload would bring the same id back: do not use it.
+    return playtestId()
+  }
+  return isPlaytestSid(given) ? given : playtestId()
 }
 
 /** Drawn time, in milliseconds, that `settle` measures over. */

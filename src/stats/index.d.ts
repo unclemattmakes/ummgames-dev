@@ -55,6 +55,13 @@ export declare function pullDays(options: {
 /** Every `<cache>/<day>/<sid>/*.json` of `days`, parsed, in name order. Days not pulled are skipped. */
 export declare function readDays(cache: string, days: readonly string[]): unknown[]
 
+/** How a playtest session's id ends (runtime/stats/batch.ts). */
+export declare const PLAYTEST_MARK: string
+/** The site a playtest's session is read back under. */
+export declare const PLAYTEST_SITE: string
+/** Whether a session id was made for a playtest: 32 hex characters that end in the mark. */
+export declare function isPlaytestSid(sid: unknown): sid is string
+
 /** The fields `sessionsOf` reads from a kept batch (runtime/stats/batch.ts `StoredBatch`). */
 export interface KeptBatch {
   sid: string

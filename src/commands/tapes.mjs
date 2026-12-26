@@ -44,7 +44,8 @@ const HELP = `usage: umm-dev tapes sink [--port 5630]
   list           the runs in the cache, oldest first: id, first piece's time, site, build, time
                  played, how it ended, pieces, and the last mark. The default subcommand.
     --days <n>        the last n UTC days, today included (default 7)
-    --site <name>     only runs the Worker kept under this site
+    --site <name>     only runs the Worker kept under this site, or playtest: runs whose id a
+                      playtest page made, whatever site they were played on
     --left            only runs that did not end: the last piece's why is not "end"
     --min <seconds>   only runs played at least this long (default 0)
   get <id>...    join each run's pieces and write <tapes.out>/<id>.json. Prints each path.

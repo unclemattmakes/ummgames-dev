@@ -22,6 +22,20 @@ export const MAX_T = 7 * 86_400
 export const DEVICES = ['keyboard', 'mouse', 'gamepad', 'touch'] as const
 export type Device = (typeof DEVICES)[number]
 
+/**
+ * How a playtest session's id ends: 24 random characters, then these eight. A page that hands
+ * strangers a game to try makes the id (`playtestId`, client.ts) and the game takes it
+ * (`pageSessionId`), so the game's batches and tapes and that page's own share one id, and each of
+ * them says it is a playtest with no field of its own. It is still 32 hex characters, so a Worker
+ * deployed before this takes it. The ending and not the start: tools name a run by the first eight.
+ */
+export const PLAYTEST_MARK = '91a47e57'
+/** The site a playtest's session is read back under (`parseStored`), wherever the game was. */
+export const PLAYTEST_SITE = 'playtest'
+/** Whether a session id was made for a playtest. */
+export const isPlaytestSid = (sid: unknown): sid is string =>
+  typeof sid === 'string' && /^[0-9a-f]{32}$/.test(sid) && sid.endsWith(PLAYTEST_MARK)
+
 /** What every batch carries, whatever the game. */
 export interface Envelope {
   /** The game's batch version (`StatsSpec.version`). */
@@ -136,7 +150,9 @@ export function parseBatch<M, E extends EventBase>(
 
 /**
  * A stored object read back: the batch checked as the Worker checked it, and the Worker's own
- * three fields. Null when it fails the check or has no site (a stale or hand-made object).
+ * three fields. Null when it fails the check or has no site (a stale or hand-made object). A
+ * playtest's session (`isPlaytestSid`) reads as `PLAYTEST_SITE`, not as the host it was played on,
+ * so a report by site keeps it apart from the game's own visitors.
  */
 export function parseStored<M, E extends EventBase>(
   spec: StatsSpec<M, E>,
@@ -147,7 +163,7 @@ export function parseStored<M, E extends EventBase>(
   return {
     ...b,
     at: typeof raw.at === 'string' ? raw.at : '',
-    site: raw.site,
+    site: isPlaytestSid(b.sid) ? PLAYTEST_SITE : raw.site,
     browser: oneOf(raw.browser, BROWSERS) ? raw.browser : 'other',
   }
 }

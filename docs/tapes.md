@@ -305,7 +305,7 @@ umm-dev tapes get <id>...
 |---|---|---|---|
 | `--port <n>` | `sink` | `5630` | The port to listen on |
 | `--days <n>` | `pull`, `list` | `7` | The last n UTC days, today included |
-| `--site <name>` | `list` | every site | Only runs the Worker kept under this site |
+| `--site <name>` | `list` | every site | Only runs the Worker kept under this site, or `playtest` ([stats.md](stats.md#playtests)) |
 | `--left` | `list` | off | Only runs that did not end: the last piece's `why` is not `end` |
 | `--min <seconds>` | `list` | `0` | Only runs played at least this long |
 
@@ -315,7 +315,7 @@ umm-dev tapes get <id>...
 |---|---|
 | `id` | The first eight characters of the session id, a dash and the run's number |
 | `first piece (UTC)` | When the Worker took the run's earliest piece |
-| `site` | The site the Worker matched the page's origin to |
+| `site` | The site the Worker matched the page's origin to, or `playtest` for a run whose id a playtest page made ([stats.md](stats.md#playtests)) |
 | `build` | The build that sent it |
 | `played` | The steps on the tape as minutes and seconds, at `tapes.hz` steps a second |
 | `end` | `end`, or `left (<why>)` with the last piece's `why` |

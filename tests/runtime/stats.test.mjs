@@ -11,8 +11,15 @@ const load = (rel) =>
 
 const batch = await load('stats/batch.ts')
 const { statsWorker } = await load('stats/worker.ts')
-const { createArrival, createStatsQueue, MAX_QUEUE, SETTLE_MS, startStats } =
-  await load('stats/client.ts')
+const {
+  createArrival,
+  createStatsQueue,
+  MAX_QUEUE,
+  pageSessionId,
+  playtestId,
+  SETTLE_MS,
+  startStats,
+} = await load('stats/client.ts')
 
 /** A small game: a renderer field, and `start` (a level) and `death` (a level and a spot) events. */
 const SPEC = {
@@ -103,6 +110,84 @@ describe('parseStored', () => {
     expect(batch.parseStored(SPEC, kept)).toEqual(kept)
     expect(batch.parseStored(SPEC, good())).toBeNull()
     expect(batch.parseStored(SPEC, { ...kept, browser: 'netscape' }).browser).toBe('other')
+  })
+
+  it("reads a playtest's session as the playtest's, wherever it was played", () => {
+    const kept = { ...good(), at: '2026-11-19T00:00:00.000Z', site: 'site', browser: 'firefox' }
+    const sid = 'b'.repeat(24) + batch.PLAYTEST_MARK
+    expect(batch.parseStored(SPEC, { ...kept, sid }).site).toBe('playtest')
+    // Still an object the Worker kept: no site at all is still refused.
+    expect(batch.parseStored(SPEC, good({ sid }))).toBeNull()
+  })
+})
+
+describe("a playtest's session id", () => {
+  /** @param {string} href */
+  const pageAt = (href) => {
+    const page = {
+      location: { href },
+      history: {
+        state: { kept: 1 },
+        /** @param {unknown} state @param {string} _ @param {URL} url */
+        replaceState(state, _, url) {
+          expect(state).toEqual({ kept: 1 })
+          page.location.href = url.href
+        },
+      },
+    }
+    return page
+  }
+  const GAME = 'https://game.example/?low=1'
+
+  it('passes the check every Worker already makes, and says what it is', () => {
+    const sid = playtestId()
+    expect(batch.isPlaytestSid(sid)).toBe(true)
+    expect(playtestId()).not.toBe(sid)
+    expect(batch.parseBatch(SPEC, good({ sid }))).toMatchObject({ sid })
+    for (const not of [SID, batch.PLAYTEST_MARK, `x${sid.slice(1)}`, `${sid}0`, null, 5])
+      expect(batch.isPlaytestSid(not)).toBe(false)
+  })
+
+  it('comes off the address as it is read, and a reload gets another', () => {
+    const sid = playtestId()
+    const page = pageAt(`${GAME}#playtest=${sid}`)
+    expect(pageSessionId(page)).toBe(sid)
+    expect(page.location.href).toBe(`${GAME}#playtest`)
+    const again = pageSessionId(page)
+    expect(batch.isPlaytestSid(again)).toBe(true)
+    expect(again).not.toBe(sid)
+    expect(page.location.href).toBe(`${GAME}#playtest`)
+  })
+
+  it('takes no id this file did not make', () => {
+    for (const bad of ['', SID, 'hello', `${playtestId()}00`, '%3Cscript%3E']) {
+      const page = pageAt(`${GAME}#playtest=${bad}`)
+      const sid = pageSessionId(page)
+      expect(batch.isPlaytestSid(sid)).toBe(true)
+      expect(sid).not.toBe(bad)
+      expect(page.location.href).toBe(`${GAME}#playtest`)
+    }
+  })
+
+  it('does not use an id it could not take off the address', () => {
+    const sid = playtestId()
+    const page = pageAt(`${GAME}#playtest=${sid}`)
+    page.history.replaceState = () => {
+      throw new Error('SecurityError')
+    }
+    const got = pageSessionId(page)
+    expect(batch.isPlaytestSid(got)).toBe(true)
+    expect(got).not.toBe(sid)
+  })
+
+  it('leaves every other page as it was', () => {
+    for (const href of [GAME, `${GAME}#play`, `${GAME}#playtests=${playtestId()}`]) {
+      const page = pageAt(href)
+      const sid = pageSessionId(page)
+      expect(sid).toMatch(/^[0-9a-f]{32}$/)
+      expect(batch.isPlaytestSid(sid)).toBe(false)
+      expect(page.location.href).toBe(href)
+    }
   })
 })
 

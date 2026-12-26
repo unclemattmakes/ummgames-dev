@@ -87,7 +87,8 @@ Server-safe and page-safe: no DOM, no imports.
 | `StatsSpec<M, E>` | The game's half: `version`, `meta(raw)` and `event(raw)` |
 | `Unstamped<E>` | An event without `t` and `dev`, per member of a union: what `event(raw)` returns and `push` takes |
 | `parseBatch(spec, raw)` | The batch rebuilt from known fields only, or a reason string |
-| `parseStored(spec, raw)` | A kept object read back, with `at`, `site` and `browser`; or null |
+| `parseStored(spec, raw)` | A kept object read back, with `at`, `site` and `browser`; or null. A playtest's session has the site `playtest` |
+| `PLAYTEST_MARK`, `PLAYTEST_SITE`, `isPlaytestSid(sid)` | How a playtest's session id ends, the site it is read back under, and whether an id is one ("Playtests" below) |
 | `isObj`, `oneOf`, `num`, `int`, `isSlug`, `isName`, `parsePos` | Checks for the game's parsers |
 | `SiteRule`, `siteOf(origin, rules)` | Which site an https origin is, or null |
 | `CRAZYGAMES` | A `SiteRule` for CrazyGames' game hosts and regional domains |
@@ -122,6 +123,8 @@ Page-safe. Imports only `batch.ts`.
 | `createArrival(queue, started)` | The arrival events with no DOM, for a unit test: `boot(facts)`, `frame(gapMs)`, `hide(secs)`, `back()`. `startStats` makes one when `arrival` is on. |
 | `post(url, body)` | `sendBeacon`, or a keepalive `no-cors` fetch. Never throws. |
 | `sessionId()` | 32 random hex characters. |
+| `playtestId()` | A session id that ends in `PLAYTEST_MARK`, for a page that hands out games to try ("Playtests" below). |
+| `pageSessionId(page?)` | This page load's id: the one in the address's `#playtest=<id>`, else `sessionId()`. Call it once a load. |
 
 | `createStatsQueue` option | Value |
 |---|---|
@@ -196,6 +199,35 @@ until the player has started, or a visitor sends a `gone` and a quit.
 **`boot` reads the page.** `seen`, `focus`, `coarse` and `width` come from the document and
 the window. Pass any of them to `page.boot` to say otherwise, such as a portal's own word on the
 device.
+
+### Playtests
+
+A page of your own can hand strangers a game to try and ask them about it afterwards. The game's
+stats, its tapes and that page's own records then need to be read together, and kept apart from the
+game's other visitors. One session id does both.
+
+1. The page makes the id with `playtestId()` and opens the game, in a frame or a tab, at
+   `https://<game>/#playtest=<id>`. It keeps the same id on whatever it records itself.
+2. The game calls `pageSessionId()` where it called `sessionId()`, once a page load, and gives the
+   answer to its stats and its tapes.
+3. A report reads the session back under the site `playtest`: `parseStored` does it for the game's
+   own report, and `umm-dev tapes list` for its runs. `--site playtest` keeps only those.
+
+**No Worker changes.** The id is 32 hex characters like any other, so a Worker that is already
+deployed takes it. The last eight are always `PLAYTEST_MARK`; the first eight stay random, because
+the tools name a run by them.
+
+**An id is good for one load.** Batches and pieces are kept under the id and a count from 0, so a
+second load with the same id would overwrite the first. `pageSessionId` takes the id off the
+address and leaves `#playtest`; a reload finds that and makes an id of its own, which still ends in
+the mark. It treats an id it did not make the same way.
+
+**Nothing is stored on the player's device.** The id is random for each game handed out, so the
+games one visitor tried are not linked to each other. Say on that page's privacy notice that the
+answer and the recording share an id: together they say more than either does.
+
+A game that is shown in a frame has to allow the page's origin: `framedBy` in the kit's `headers()`
+([build.md](build.md)).
 
 ## `runtime/stats/worker.ts`
 

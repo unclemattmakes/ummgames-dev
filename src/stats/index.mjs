@@ -9,6 +9,18 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
+/** The same two as runtime/stats/batch.ts, for tools that read kept objects with no game's copy. */
+export const PLAYTEST_MARK = '91a47e57'
+export const PLAYTEST_SITE = 'playtest'
+
+/**
+ * @param {unknown} sid
+ * @returns {sid is string}
+ */
+export function isPlaytestSid(sid) {
+  return typeof sid === 'string' && /^[0-9a-f]{32}$/.test(sid) && sid.endsWith(PLAYTEST_MARK)
+}
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const DAY_MS = 86_400_000
 
