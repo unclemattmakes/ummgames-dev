@@ -41,7 +41,13 @@
  * rule for a pattern, so a second `/*` would drop the security headers. Where the game's rule
  * names a header the kit sends, the game's value wins, as it always has. A game's own pattern rule under `assets/` (or `/*`) with a cache longer than a day is
  * refused, for the 404 above.
+ *
+ * The plugin also puts Dark Reader's lock tag in each page's head (`night-mode.mjs`). It is no
+ * header, but it is the same kind of thing: what every deployed page must say. It rides here because
+ * every site build already calls `headers()`, so no game has to add a line, or can forget one.
  */
+import { hasDarkReaderLock } from './night-mode.mjs'
+
 export const HEADERS_FILE = '_headers'
 /** The most rules Cloudflare reads from `_headers`, on Workers static assets as on Pages. */
 export const MAX_HEADER_RULES = 100
@@ -82,6 +88,8 @@ export function securityHeaders() {
  * @property {readonly string[]} [framedBy] Exact `https://` origins that may frame the site, beside
  *   its own.
  * @property {boolean | ScriptOptions} [scripts] Send the script rule. Default false.
+ * @property {boolean} [darkReaderLock] The plugin's switch: put `<meta name="darkreader-lock">` in
+ *   each page's head, so a browser's night mode leaves the colours alone. Default true.
  */
 
 /**
@@ -314,7 +322,7 @@ export function unhashedUnderAssets(fileNames, assetsDir = 'assets') {
 }
 
 /**
- * Emit `_headers` at the top of the build output. Nothing in dev.
+ * Emit `_headers` at the top of the build output, and lock each page's colours. Nothing in dev.
  * @param {Omit<HeadersOptions, 'assetsDir' | 'immutableFiles'>} [options] `assetsDir` comes from
  *   Vite's config, and the immutable files from the bundle.
  * @returns {import('vite').Plugin}
@@ -322,7 +330,7 @@ export function unhashedUnderAssets(fileNames, assetsDir = 'assets') {
 export function headers(options = {}) {
   let assetsDir = 'assets'
   // The plugin's own switch, which headersFile reads as immutableFiles.
-  const { immutableAssets, ...fileOptions } = options
+  const { immutableAssets, darkReaderLock = true, ...fileOptions } = options
   // Fail at config time, not after a whole build.
   headersFile(fileOptions)
   return {
@@ -351,6 +359,10 @@ export function headers(options = {}) {
         fileName: HEADERS_FILE,
         source: headersFile({ ...fileOptions, assetsDir, immutableFiles }),
       })
+    },
+    transformIndexHtml(html) {
+      if (!darkReaderLock || hasDarkReaderLock(html)) return []
+      return [{ tag: 'meta', attrs: { name: 'darkreader-lock' }, injectTo: 'head-prepend' }]
     },
   }
 }

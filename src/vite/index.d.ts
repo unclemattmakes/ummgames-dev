@@ -211,6 +211,12 @@ export interface HeadersOptions {
    * adds hosts, drops wasm or the beacon, or reports only. Default false.
    */
   scripts?: boolean | ScriptOptions
+  /**
+   * The plugin's switch: put `<meta name="darkreader-lock">` first in each page's head, so Brave's
+   * Night Mode and Dark Reader leave the page's colours alone. A page that has the tag gets no
+   * second one. `headersFile` ignores it. Default true.
+   */
+  darkReaderLock?: boolean
 }
 
 export interface ScriptOptions {
@@ -270,11 +276,17 @@ export declare function pickImmutable(
 ): { files: string[]; left: string[] }
 /**
  * Emit `_headers` at the top of the build output, after the other plugins' `generateBundle`
- * (`enforce: 'post'`). Checks its options when called. Build only.
+ * (`enforce: 'post'`), and put Dark Reader's lock tag in each page's head unless
+ * `darkReaderLock: false`. Checks its options when called. Build only.
  */
 export declare function headers(
   options?: Omit<HeadersOptions, 'assetsDir' | 'immutableFiles'>,
 ): Plugin
+
+/** `<meta name="darkreader-lock">`, which keeps Brave's Night Mode and Dark Reader off a page. */
+export declare const DARK_READER_LOCK: string
+/** Whether a page's HTML holds that tag, outside any comment. */
+export declare function hasDarkReaderLock(html: string): boolean
 
 /** `'404.html'`. */
 export declare const NOT_FOUND_FILE: '404.html'

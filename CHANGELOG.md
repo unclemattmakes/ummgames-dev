@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.39.0 (2026-12-26)
+
+Brave's Night Mode on iPhone no longer repaints a game's menus.
+
+- **New in `headers()`: Dark Reader's lock tag.** Night Mode is the Dark Reader library, which turned a site's orange
+  brown and its yellow buttons olive and left the pictures alone. It skips a page whose head has
+  `<meta name="darkreader-lock">`, so `headers()` now puts that tag first in the head of every page Vite builds. A page
+  that has it gets no second one. `darkReaderLock: false` leaves it out.
+- **`notFoundPage()`** writes the tag into its page too.
+- **New: `DARK_READER_LOCK` and `hasDarkReaderLock(html)`**, for a page Vite does not build.
+- **To take it:** update the kit, build and deploy. A game that calls `headers()` changes nothing. One that does not,
+  or that has its own `.html` in `public/`, adds the tag to that page's head by hand.
+- **Docs:** [docs/build.md](docs/build.md#headersoptions-_headers).
+
 ## 0.38.1 (2026-12-26)
 
 - **Changed: a playtest page's sessions are read back under the site `playtest-page`, not `playtest`** (0.38.0).

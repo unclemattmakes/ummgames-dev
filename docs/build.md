@@ -67,13 +67,13 @@ dist/assets/index-yBffvZFW.js      4.62 kB │ gzip: 2.07 kB
 ```
 
 `dist/index.html` gains `<link rel="apple-touch-icon" href="/apple-touch-icon.png">` at the end
-of `<head>`.
+of `<head>`, and `<meta name="darkreader-lock">` at the start of it.
 
 **No config section.** None of these plugins reads `umm-dev.config.mjs`.
 
 | Plugin | What it emits | Runs in |
 |---|---|---|
-| `headers()` | `_headers` | `vite build` |
+| `headers()` | `_headers`, and Dark Reader's lock tag in each page's head | `vite build` |
 | `notFoundPage()` | `404.html` | `vite build` |
 | `licences()` | the `virtual:licences` module, and a licences page if asked | dev and build |
 | `appIcon()` | `apple-touch-icon.png` and its `<link>`, and `share-card.png` if asked | dev and build |
@@ -87,6 +87,7 @@ headers(options?: {
   rules?: Record<string, Record<string, string>>
   framedBy?: string[]
   scripts?: boolean | { hosts?: string[]; wasm?: boolean; webAnalytics?: boolean; reportOnly?: boolean }
+  darkReaderLock?: boolean
 }): Plugin
 ```
 
@@ -100,6 +101,7 @@ its own; Workers static assets, where the game sites are, sends neither, so the 
 | `rules` | `Record<string, Record<string, string>>` | `{}` | More path rules, written after the built-in ones. A `/*` entry joins the one `/*` rule (below). |
 | `framedBy` | `string[]` | `[]` | Exact `https://` origins that may frame the site beside its own. |
 | `scripts` | `boolean` or `ScriptOptions` | `false` | Send the script rule (below). `true` takes its defaults. |
+| `darkReaderLock` | `boolean` | `true` | Put `<meta name="darkreader-lock">` in each page's head (below). |
 
 The assets folder is Vite's `build.assetsDir` (default `assets`), read from the config.
 
@@ -204,6 +206,19 @@ security headers. A game's `rules['/*']`, such as `{ 'X-Robots-Tag': 'noindex' }
 site, joins the kit's `/*` rule and takes none of the 100. Where it names a header the kit sends,
 the game's value wins, as it did before 0.25.0; `framedBy` and `scripts` are the safer ways to
 change the framing and script policy.
+
+**Night mode kept off the page.** Brave's Night Mode on iPhone is the Dark Reader library. It
+repaints the colours in a page's styles and leaves pictures and canvases alone, so a game's menus
+and buttons turn brown and olive over an unchanged scene. Dark Reader leaves a page alone when its
+head holds `<meta name="darkreader-lock">`, so `headers()` puts that tag first in the head of every
+page Vite builds, and `notFoundPage()` writes it into its own. It is no header, but every site build
+already calls `headers()`, so no game needs a line for it.
+- A page that already has the tag gets no second one.
+- Pages Vite does not build, such as an `.html` file in `public/` or a page a Worker answers, need
+  the tag by hand. So does `notFoundPage({ html })`. `hasDarkReaderLock(html)` says whether a page has it.
+- The page from `licences({ page })` goes without, on purpose: it is plain text, and night mode helps.
+- The dev server's pages do not have it: try night mode on a build.
+- `darkReaderLock: false` leaves it out, for a site that night mode suits.
 
 **Left out on purpose:**
 - **COOP and COEP.** They break cross-origin assets unless every host opts in.
@@ -543,6 +558,7 @@ Each plugin's logic is exported for tests and scripts.
 | `scriptPolicy(options?)` | The script rule's directives, as `scripts` writes them after `frame-ancestors`. |
 | `HEADERS_FILE`, `HSTS`, `IMMUTABLE_CACHE`, `PERMISSIONS_POLICY`, `REFERRER_POLICY`, `WEB_ANALYTICS` | `'_headers'` and the header values above. |
 | `MAX_HEADER_RULES` | `100`, the most rules Cloudflare reads from `_headers`. |
+| `DARK_READER_LOCK`, `hasDarkReaderLock(html)` | Dark Reader's lock tag, and whether a page's HTML holds it outside any comment. |
 | `notFoundHtml(options?)`, `NOT_FOUND_FILE` | The 404 page's text, and `'404.html'`. |
 | `collectLicences(root, options?)` | The licence list for the game at `root`. Throws on a dependency with no notice. |
 | `fallbackName(pkg)` | `@scope/name` to `scope-name.LICENSE`. |
@@ -607,6 +623,7 @@ expect(headersFor('dist', '/assets/nope.js')['cache-control']).toBeUndefined()
 | `Refused to create a worker from 'blob:...'` | A library builds its worker from a `blob:` URL. | Give the worker its own file, or leave `scripts` off. |
 | `Refused to compile or instantiate WebAssembly module` | `scripts: { wasm: false }` on a site that compiles wasm. | Drop `wasm: false`. |
 | `Refused to load the script 'https://static.cloudflareinsights.com/...'` | `webAnalytics: false` on a site Cloudflare adds the beacon to. | Drop `webAnalytics: false`, or turn Web Analytics off for the site. |
+| The menus turn brown or olive in Brave on iPhone, and the scene does not | Night Mode is on, and the page has no `darkreader-lock` tag: a build from before 0.39.0, `darkReaderLock: false`, or a page Vite did not build. | Take 0.39.0 and deploy, or put the tag in that page's head. |
 | `bad _headers text: "<text>"` | A rule's path, name or value is empty or holds a newline. | Fix the `rules` entry. |
 | `<name> ships no licence file or no "license": add licences/<name>.LICENSE` | A dependency has no notice file, or no `license` field. | Add the fallback file. If the `license` field is what is missing, `exclude` it and list its notice yourself. |
 | `ENOENT: no such file or directory, open '...node_modules/<name>/package.json'` | An `include` entry is not installed at `node_modules/<name>`, as with a transitive dependency under pnpm. | Make it a direct dependency, or leave it out. |

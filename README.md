@@ -142,6 +142,9 @@ export default defineConfig({
 
 **Framing.** The headers refuse framing by any other origin. They are for the game's own site.
 
+**Night mode.** `headers()` also puts `<meta name="darkreader-lock">` in each page's head, so Brave's
+Night Mode does not repaint the game's menus.
+
 **More plugins.** Licences, the app icon and a share card are plugins too, and so is the
 loading splash's page side: `devSplash({ game })` writes its markup into `index.html` and
 serves the brand portrait, so a game keeps neither. `refuseForeign(req, res)` guards a game's own

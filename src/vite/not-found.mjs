@@ -8,6 +8,8 @@
  * a build with `publicDir: false` has it too.
  */
 
+import { DARK_READER_LOCK } from './night-mode.mjs'
+
 export const NOT_FOUND_FILE = '404.html'
 
 /**
@@ -51,6 +53,7 @@ export function notFoundHtml(options = {}) {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+${DARK_READER_LOCK}
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${esc(title)}</title>

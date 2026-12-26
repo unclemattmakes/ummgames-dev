@@ -2,6 +2,8 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { headersFor } from '../../src/testing/index.mjs'
 import {
+  DARK_READER_LOCK,
+  hasDarkReaderLock,
   hashedAsset,
   headers,
   headersFile,
@@ -294,6 +296,51 @@ describe('the headers plugin', () => {
     expect(() => headers({ target: 'portal' })).toThrow(/target was removed in 0\.2\.0/)
     // @ts-expect-error: removed in 0.2.0
     expect(() => headers({ frameAncestors: ['https://a.example'] })).toThrow(/frameAncestors/)
+  })
+})
+
+describe("Dark Reader's lock tag", () => {
+  /** @param {string} html */
+  const locks = (html) => html.match(/<meta[^>]*darkreader-lock[^>]*>/g) ?? []
+
+  it('is in the head of the page as built, before any style or script', async () => {
+    const { read } = await buildFixture({ plugins: [headers(), notFoundPage()] })
+    for (const page of ['index.html', '404.html']) {
+      const html = read(page)
+      expect(locks(html), page).toEqual([DARK_READER_LOCK])
+      const at = html.indexOf(DARK_READER_LOCK)
+      expect(at, page).toBeGreaterThan(html.indexOf('<head>'))
+      expect(html.slice(0, at), page).not.toMatch(/<(style|script|link|body)\b/)
+    }
+  })
+
+  it('does not come from the fixture itself, and stays out when a site says so', async () => {
+    const plain = await buildFixture({ plugins: [] })
+    expect(locks(plain.read('index.html'))).toEqual([])
+    const off = await buildFixture({ plugins: [headers({ darkReaderLock: false })] })
+    expect(locks(off.read('index.html'))).toEqual([])
+    expect(header(off.read('_headers'), 'X-Frame-Options')).toBe('SAMEORIGIN')
+  })
+
+  it('is not added to a page that has its own', async () => {
+    const own = {
+      name: 'own-lock',
+      transformIndexHtml: {
+        order: /** @type {const} */ ('pre'),
+        handler: (/** @type {string} */ html) =>
+          html.replace('</head>', '<meta content="" name="darkreader-lock" /></head>'),
+      },
+    }
+    const { read } = await buildFixture({ plugins: [own, headers()] })
+    expect(locks(read('index.html'))).toHaveLength(1)
+  })
+
+  it('counts a tag in any form, but not one in a comment', () => {
+    expect(hasDarkReaderLock(DARK_READER_LOCK)).toBe(true)
+    expect(hasDarkReaderLock("<META content='' name='darkreader-lock' />")).toBe(true)
+    expect(hasDarkReaderLock('<meta name=darkreader-lock>')).toBe(true)
+    expect(hasDarkReaderLock(`<!-- ${DARK_READER_LOCK} -->`)).toBe(false)
+    expect(hasDarkReaderLock('<meta name="darkreader">')).toBe(false)
   })
 })
 

@@ -40,6 +40,7 @@ export {
   licencesHtml,
   licencesText,
 } from './licences.mjs'
+export { DARK_READER_LOCK, hasDarkReaderLock } from './night-mode.mjs'
 export { NOT_FOUND_FILE, notFoundHtml, notFoundPage } from './not-found.mjs'
 export { encodePng } from './png.mjs'
 export {
