@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.40.0 (2026-12-26)
+
+Recordings of play are deleted from the developer's machine too, when the privacy page says they are.
+
+- **Changed: `umm-dev tapes pull`, `list` and `get` first delete copies older than `tapes.keepDays`, 30 by default.**
+  The bucket's lifecycle rule deleted the originals, and nothing deleted what `pull` and `get` had copied. That is the
+  day folders in `tapes.cache`, and in `tapes.out` the files named after a run. They say so on stderr. `0` keeps all.
+- **Fixed in `runtime/stats/worker.ts` and `tape-worker.ts`: the size limit counts bytes.** With no `Content-Length`
+  it counted characters, so a body of 64 Ki characters could be three times the limit.
+- **To take it:** update the kit. If your privacy page names other days, set `tapes.keepDays`. Then
+  `umm-dev copy --force stats/worker.ts` and `stats/tape-worker.ts`, which reach players with the Worker's next deploy.
+- **Docs:** [docs/tapes.md](docs/tapes.md#umm-dev-tapes).
+
 ## 0.39.0 (2026-12-26)
 
 Brave's Night Mode on iPhone no longer repaints a game's menus.

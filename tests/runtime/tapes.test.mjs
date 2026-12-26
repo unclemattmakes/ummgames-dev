@@ -729,6 +729,9 @@ describe('tapeWorker', () => {
     expect((await send(null, { method: 'GET' })).status).toBe(405)
     const big = await send('x'.repeat(CHUNK_MAX_BYTES + 1))
     expect([big.status, await big.text()]).toEqual([413, 'too big'])
+    // Under the limit in characters and over it in bytes, with no length sent.
+    const wide = await send('\u20ac'.repeat(CHUNK_MAX_BYTES / 2))
+    expect([wide.status, await wide.text()]).toEqual([413, 'too big'])
     expect((await send(first, { headers: { 'Content-Length': '70000' } })).status).toBe(413)
     const notJson = await send('{')
     expect([notJson.status, await notJson.text()]).toEqual([400, 'not json'])

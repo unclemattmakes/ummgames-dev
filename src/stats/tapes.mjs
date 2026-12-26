@@ -34,6 +34,7 @@ export const TAPES_DEFAULTS = {
   cache: 'dist-tapes',
   out: 'captures/tapes',
   hz: 60,
+  keepDays: 30,
 }
 
 /**
@@ -78,6 +79,65 @@ export async function loadChunk(file) {
   if (typeof mod.parseChunk !== 'function' || typeof mod.joinChunks !== 'function')
     throw new Error(`${file} exports no parseChunk and joinChunks: is it a copy of tape-chunk.ts?`)
   return mod
+}
+
+const DAY_MS = 86_400_000
+/** What `writeTape` writes, and whatever a game's own tool puts beside it under the same id. */
+const OF_RUN = /^([0-9a-f]{8}-\d+)\./
+
+/**
+ * Deletes this machine's copies of tapes kept longer than `keepDays`, as the bucket's lifecycle
+ * rule deletes the originals: a privacy page that names the days means these too. That is each day
+ * folder under `<cache>/tapes/`, and in `out` every file named after a run, by the run's own date,
+ * or by the file's when no tape is there to say. Nothing else in either folder is touched, and
+ * 0 days keeps everything.
+ * @param {{ cache: string, out: string, keepDays: number, now?: Date }} o
+ * @returns {{ days: string[], runs: string[] }} what it deleted
+ */
+export function pruneTapes(o) {
+  if (o.keepDays === 0) return { days: [], runs: [] }
+  const today = (o.now ?? new Date()).getTime()
+  const oldest = new Date(today - (o.keepDays - 1) * DAY_MS).toISOString().slice(0, 10)
+  const list = (/** @type {string} */ dir) =>
+    fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []
+
+  const base = path.join(o.cache, 'tapes')
+  const days = list(base)
+    .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(d.name) && d.name < oldest)
+    .map((d) => d.name)
+    .sort()
+  for (const d of days) fs.rmSync(path.join(base, d), { recursive: true, force: true })
+
+  /** @type {Map<string, string[]>} */
+  const files = new Map()
+  for (const f of list(o.out)) {
+    const id = f.isFile() ? OF_RUN.exec(f.name)?.[1] : undefined
+    if (id) files.set(id, [...(files.get(id) ?? []), path.join(o.out, f.name)])
+  }
+  /** @type {string[]} */
+  const runs = []
+  for (const [id, own] of files) {
+    if (dayOf(path.join(o.out, `${id}.json`), own) >= oldest) continue
+    for (const f of own) fs.rmSync(f, { force: true })
+    runs.push(id)
+  }
+  return { days, runs: runs.sort() }
+}
+
+/**
+ * The UTC day of a run in `out`: the tape's own `at`, or the oldest of its files' dates.
+ * @param {string} tape
+ * @param {readonly string[]} files
+ */
+function dayOf(tape, files) {
+  try {
+    const { at } = JSON.parse(fs.readFileSync(tape, 'utf8'))
+    if (/^\d{4}-\d{2}-\d{2}/.test(at)) return at.slice(0, 10)
+  } catch {
+    // No tape beside them, or not one of ours.
+  }
+  const first = Math.min(...files.map((f) => fs.statSync(f).mtimeMs))
+  return new Date(first).toISOString().slice(0, 10)
 }
 
 /** @param {number} secs */

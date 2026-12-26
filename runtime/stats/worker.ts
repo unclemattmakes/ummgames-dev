@@ -76,8 +76,10 @@ export function statsWorker<M, E extends EventBase>(
         new Response(text ?? null, { status, headers: cors(origin) })
 
       if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BYTES) return reply(413, 'too big')
-      const text = await req.text()
-      if (text.length > MAX_BYTES) return reply(413, 'too big')
+      // Counted in bytes: a sender may leave the length out, and a character can be three of them.
+      const body = await req.arrayBuffer()
+      if (body.byteLength > MAX_BYTES) return reply(413, 'too big')
+      const text = new TextDecoder().decode(body)
       let json: unknown
       try {
         json = JSON.parse(text)

@@ -18,6 +18,7 @@ import {
   LIST_HEAD,
   listRuns,
   loadChunk,
+  pruneTapes,
   runsOnDisk,
   startSink,
   TAPES_DEFAULTS,
@@ -53,8 +54,12 @@ const HELP = `usage: umm-dev tapes sink [--port 5630]
   An id is the first eight characters of the session id, a dash and the run's number, as list
   prints it. When two sessions share those eight, give the whole session id instead.
 
+  pull, list and get first delete the copies on this machine of runs older than tapes.keepDays
+  (30), as the bucket's own rule deletes the originals: the pieces, and in tapes.out every file
+  named after such a run. They say so when there were any.
+
   settings come from the game's umm-dev.config.mjs:
-    tapes: { bucket, remote, worker, chunk, cache, out, hz }
+    tapes: { bucket, remote, worker, chunk, cache, out, hz, keepDays }
   TAPES_CACHE in the environment replaces tapes.cache.
 
   list and get load tapes.chunk, the game's copy of tape-chunk.ts, as TypeScript: Node 22.18 or
@@ -129,7 +134,13 @@ export async function run(argv, ctx) {
     console.error('umm-dev tapes: tapes.hz must be a number above 0')
     return 2
   }
-  const days = daysOf({ days: dayCount })
+  const keepDays = Number(cfg.keepDays)
+  if (!Number.isInteger(keepDays) || keepDays < 0) {
+    console.error('umm-dev tapes: tapes.keepDays must be a whole number of days, or 0 for all')
+    return 2
+  }
+  // Days past the keeping are not pulled back.
+  const days = daysOf({ days: keepDays ? Math.min(dayCount, keepDays) : dayCount })
   const fail = (/** @type {unknown} */ e) => {
     console.error(`umm-dev tapes ${sub}: ${e instanceof Error ? e.message : e}`)
     return 1
@@ -151,6 +162,17 @@ export async function run(argv, ctx) {
     }
     // The server keeps the process alive until it is stopped.
     return new Promise(() => {})
+  }
+
+  try {
+    const gone = pruneTapes({ cache: paths.cache, out: paths.out, keepDays })
+    // Not on stdout: a game's tool reads the paths and the list there.
+    if (gone.days.length || gone.runs.length)
+      console.error(
+        `Deleted this machine's tapes older than ${keepDays} days: ${gone.days.length} days of pieces in ${rel(paths.cache)}, ${gone.runs.length} runs in ${rel(paths.out)}.`,
+      )
+  } catch (e) {
+    return fail(e)
   }
 
   if (sub === 'pull') {

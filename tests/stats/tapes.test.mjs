@@ -21,6 +21,7 @@ import {
   listRuns,
   loadChunk,
   markText,
+  pruneTapes,
   runsOnDisk,
   startSink,
   TAPES_DEFAULTS,
@@ -410,8 +411,12 @@ describe('umm-dev tapes', () => {
     return root
   }
 
-  /** @param {string[]} argv @param {Record<string, string>} [env] */
-  async function tapes(argv, env = {}) {
+  /**
+   * The day is the one the pieces above are from, or the command would delete them as old.
+   * @param {string[]} argv @param {Record<string, string>} [env] @param {string} [now]
+   */
+  async function tapes(argv, env = {}, now = '2026-12-18T20:00:00Z') {
+    vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
     /** @type {string[]} */
     const out = []
     /** @type {string[]} */
@@ -423,35 +428,85 @@ describe('umm-dev tapes', () => {
       const code = await tapesCommand(argv, { cwd: game() })
       return { code, out: out.join('\n'), err: err.join('\n') }
     } finally {
+      vi.useRealTimers()
       vi.unstubAllEnvs()
       vi.restoreAllMocks()
     }
   }
 
   it('lists by default, over the days asked for, at the game’s step rate', async () => {
-    vi.useFakeTimers({ now: new Date('2026-12-18T20:00:00Z'), toFake: ['Date'] })
-    try {
-      const week = await tapes([])
-      expect(week.code).toBe(0)
-      const lines = week.out.split('\n')
-      expect(lines[0]).toMatch(/^id +first piece \(UTC\) +site +build +played +end +pieces +mark$/)
-      expect(lines.length).toBe(7)
-      // tapes.hz is 30, so 4,200 steps are 2:20.
-      expect(lines[1]).toMatch(
-        /^aaaaaaaa-0 +2026-12-17 09:15 +site +abc1234 +2:20 +left \(hide\) +5 +score=8400 phase=play$/,
-      )
-      expect(lines.at(-1)).toBe('4 runs in 2026-12-12..2026-12-18, 2 of them left before the end.')
-      const today = await tapes(['list', '--days', '1', '--left'])
-      expect(today.out.split('\n').slice(1)).toEqual([
-        expect.stringMatching(/^aaaaaaaa-0 +2026-12-18 12:00 .* left \(left\) +2, short/),
-        '',
-        '3 runs in 2026-12-18..2026-12-18, 1 of them left before the end.',
-      ])
-      const filtered = await tapes(['--site', 'portal', '--min', '61'])
-      expect(filtered.out).toMatch(/\n0 runs in /)
-    } finally {
-      vi.useRealTimers()
+    const week = await tapes([])
+    expect(week.code).toBe(0)
+    const lines = week.out.split('\n')
+    expect(lines[0]).toMatch(/^id +first piece \(UTC\) +site +build +played +end +pieces +mark$/)
+    expect(lines.length).toBe(7)
+    // tapes.hz is 30, so 4,200 steps are 2:20.
+    expect(lines[1]).toMatch(
+      /^aaaaaaaa-0 +2026-12-17 09:15 +site +abc1234 +2:20 +left \(hide\) +5 +score=8400 phase=play$/,
+    )
+    expect(lines.at(-1)).toBe('4 runs in 2026-12-12..2026-12-18, 2 of them left before the end.')
+    const today = await tapes(['list', '--days', '1', '--left'])
+    expect(today.out.split('\n').slice(1)).toEqual([
+      expect.stringMatching(/^aaaaaaaa-0 +2026-12-18 12:00 .* left \(left\) +2, short/),
+      '',
+      '3 runs in 2026-12-18..2026-12-18, 1 of them left before the end.',
+    ])
+    const filtered = await tapes(['--site', 'portal', '--min', '61'])
+    expect(filtered.out).toMatch(/\n0 runs in /)
+  })
+
+  it('deletes this machine’s copies once they are older than keepDays, and nothing else', async () => {
+    const cache = path.join(tmp, 'old-cache')
+    const out = path.join(tmp, 'old-out')
+    const day = (/** @type {string} */ d) => path.join(cache, 'tapes', d)
+    const put = (/** @type {string} */ file, body = '{}') => {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, body)
     }
+    for (const d of ['2026-11-01', '2026-11-18', '2026-11-19', '2026-12-18', 'notes'])
+      put(path.join(day(d), SID_A, '0-0.json'))
+    put(path.join(cache, 'readme.txt'))
+    const at = (/** @type {string} */ d) => JSON.stringify({ at: `${d}T10:00:00.000Z` })
+    // An old run with its readout, a run still in its days, and one whose tape is gone: its file says.
+    put(path.join(out, 'aaaaaaaa-0.json'), at('2026-11-18'))
+    put(path.join(out, 'aaaaaaaa-0.txt'))
+    put(path.join(out, 'aaaaaaaa-1.json'), at('2026-11-19'))
+    put(path.join(out, 'bbbbbbbb-12.webm'))
+    fs.utimesSync(
+      path.join(out, 'bbbbbbbb-12.webm'),
+      new Date('2026-11-02'),
+      new Date('2026-11-02'),
+    )
+    // Not named after a run, however old.
+    put(path.join(out, 'session-check.json'), at('2026-01-01'))
+    const now = new Date('2026-12-18T20:00:00Z')
+    expect(pruneTapes({ cache, out, keepDays: 0, now })).toEqual({ days: [], runs: [] })
+    expect(pruneTapes({ cache, out, keepDays: 30, now })).toEqual({
+      days: ['2026-11-01', '2026-11-18'],
+      runs: ['aaaaaaaa-0', 'bbbbbbbb-12'],
+    })
+    expect(fs.readdirSync(path.join(cache, 'tapes'))).toEqual(['2026-11-19', '2026-12-18', 'notes'])
+    expect(fs.existsSync(path.join(cache, 'readme.txt'))).toBe(true)
+    expect(fs.readdirSync(out)).toEqual(['aaaaaaaa-1.json', 'session-check.json'])
+    expect(pruneTapes({ cache, out, keepDays: 30, now })).toEqual({ days: [], runs: [] })
+    expect(
+      pruneTapes({ cache: path.join(tmp, 'none'), out: path.join(tmp, 'none'), keepDays: 30 }),
+    ).toEqual({ days: [], runs: [] })
+  })
+
+  it('list deletes them before it reads, says so off stdout, and shows no older day', async () => {
+    const cache = path.join(tmp, 'aged')
+    fs.cpSync(path.join(tmp, 'cache'), cache, { recursive: true })
+    const env = { TAPES_CACHE: cache }
+    // 2026-12-17 is the thirtieth day back, and then the thirty-first.
+    const last = await tapes(['--days', '90'], env, '2027-01-15T12:00:00Z')
+    expect(last.err).toBe('')
+    expect(last.out).toMatch(/\n4 runs in 2026-12-17\.\.2027-01-15/)
+    const after = await tapes(['--days', '90'], env, '2027-01-16T12:00:00Z')
+    expect(after.err).toMatch(/^Deleted this machine's tapes older than 30 days: 1 days of pieces/)
+    expect(after.out).not.toMatch(/Deleted/)
+    expect(after.out).toMatch(/\n3 runs in 2026-12-18\.\.2027-01-16/)
+    expect(fs.readdirSync(path.join(cache, 'tapes'))).toEqual(['2026-12-18'])
   })
 
   it('get writes each run named and prints its path, and fails on one it cannot find', async () => {

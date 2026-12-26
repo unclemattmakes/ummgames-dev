@@ -291,6 +291,8 @@ describe('statsWorker', () => {
     expect((await ask('OPTIONS', ORIGIN)).status).toBe(204)
     expect((await ask('PUT', ORIGIN, '{}')).status).toBe(405)
     expect((await ask('POST', ORIGIN, 'x'.repeat(70_000))).status).toBe(413)
+    // Under the limit in characters and over it in bytes, with no length sent.
+    expect((await ask('POST', ORIGIN, '\u20ac'.repeat(30_000))).status).toBe(413)
     expect((await ask('POST', ORIGIN, 'nope')).status).toBe(400)
     const bad = await ask('POST', ORIGIN, JSON.stringify(good({ v: 1 })))
     expect([bad.status, await bad.text()]).toEqual([400, 'bad version'])

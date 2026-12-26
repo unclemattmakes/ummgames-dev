@@ -328,6 +328,14 @@ hides the ones that ended.
 **An id** is what `list` prints. When two sessions share their first eight characters, `get`
 says so: give the whole session id, a dash and the run's number.
 
+**Old copies are deleted.** A privacy page that says recordings go after 30 days means the copies
+on this machine too, and the bucket's rule cannot reach those. So `pull`, `list` and `get` first
+delete each day folder in the cache older than `tapes.keepDays`, and in `tapes.out` every file
+named after a run that old (`<id>.json`, and a readout or a video a game's tool put beside it).
+They say so on stderr when there were any, and `pull` does not fetch such days again. Nothing is
+deleted until one of them is run. To keep a run of your own for a test, copy it out of
+`tapes.out`.
+
 Exit codes: 0 done; 1 it failed (no such run, pieces that do not join, the bucket could not be
 read); 2 usage, or a setting the subcommand needs is missing.
 
@@ -342,6 +350,7 @@ read); 2 usage, or a setting the subcommand needs is missing.
 | `cache` | string | `'dist-tapes'` | Where pieces are kept on this machine, from the game root. Gitignore it. |
 | `out` | string | `'captures/tapes'` | Where `get` writes a run's tape, from the game root. |
 | `hz` | number | `60` | The steps the sim runs a second, to print steps as time. |
+| `keepDays` | number | `30` | The days this machine keeps its copies, today included. Give it the days your privacy page and the bucket's rule name. `0` keeps them all. |
 
 `TAPES_CACHE` in the environment replaces `cache`, so a check can keep its own pieces apart from
 real ones. The Cloudflare account id is never in the config: it comes from the environment.
@@ -454,7 +463,8 @@ mark's values. A difference means the playback left the recording somewhere in t
 ## For agents
 
 - The privacy page comes first. Do not ship a build that sends tapes before the page that says
-  so, and keep the bucket's lifecycle rule in step with the days the page names.
+  so, and keep the bucket's lifecycle rule and `tapes.keepDays` in step with the days the page
+  names.
 - Nothing of the player goes in `head` or in a mark: no name, no free text. The Worker's `head`
   check is the promise: return only the fields it checked.
 - Make the adapter once per run and pass the same object to `frame` every frame.

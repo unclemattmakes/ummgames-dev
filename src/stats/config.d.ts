@@ -27,4 +27,10 @@ export interface TapesConfig {
   out?: string
   /** The steps the game's sim runs a second, to print steps as time. Default `60`. */
   hz?: number
+  /**
+   * The days this machine keeps its copies of a run, today included: the days the privacy page and
+   * the bucket's rule name. `pull`, `list` and `get` delete older ones first. `0` keeps them all.
+   * Default `30`.
+   */
+  keepDays?: number
 }
