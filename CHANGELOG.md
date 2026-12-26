@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.37.0 (2026-12-25)
+
+The pixel UI on a canvas, for a picture that leaves the page. Two games had drawn it for themselves.
+
+- **New: `runtime/ui/pixel-brush.ts`**. A share card or a clip's titles cannot use `pixel-ui.css`, because a
+  recording does not see the page. `brush` draws words in the two faces, metal type, paper, a window with
+  its plate, flat boxes, pictures from `pixel-grid.ts`, a strip of one, tiles, and labels in rows. Everything
+  is in whole card pixels. `wrap` and `balance` break a line, and `loadFaces` says when a face is missing. The game
+  passes its faces, its colours and its pictures: the file has none.
+- **Held to the page:** a slow test draws the paper, a window, plain words and metal by the sheet and by the
+  brush, and compares the two pictures pixel for pixel.
+- **Different from the games' own copies:**
+  - Every word is placed by the top of its capitals, which are 12 rows of a line of 20. One copy counted 14, so
+    its tall words sat a row low; the other placed words by the baseline.
+  - The corners of a paper and of a window are the page's.
+  - A metal band has a height of its own, so steel can be drawn as well as gold.
+  - Labels in rows keep room for the count of what is left out, on a row that starts with a long one too.
+- **Found on the way:** a GPU softens canvas type of about 160 to 320 pixels on every side. A card that is drawn
+  once and saved asks for `getContext('2d', { willReadFrequently: true })`.
+- **To take it:** `umm-dev copy ui/pixel-brush.ts`. It needs `ui/pixel-grid.ts` beside it.
+- **Docs:** [docs/pixel-ui.md](docs/pixel-ui.md#runtimeuipixel-brushts).
+
 ## 0.36.0 (2026-12-23)
 
 The pixel UI gets its people: little figures who stand on a card and cheer, wait or slump with what it

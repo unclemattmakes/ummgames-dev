@@ -51,8 +51,8 @@ public, so installing needs no credentials.
 - **Copied runtime code.** Code that ships inside a game lives in `runtime/`: the splash, the dev
   palette and perf HUD, three.js draw-call merging, the gamepad profiles and stick shaping, the pure core of a procedural music
   sequencer (pitch, form, conductor, step clock) and its instruments, a sim's seeded random
-  numbers, deterministic math and fixed step, a social kernel, a pixel UI's size, pictures and
-  finishes ([docs/pixel-ui.md](docs/pixel-ui.md)), a site Worker's security headers, the core of a
+  numbers, deterministic math and fixed step, a social kernel, a pixel UI's size, pictures, finishes
+  and canvas brush ([docs/pixel-ui.md](docs/pixel-ui.md)), a site Worker's security headers, the core of a
   leaderboard server ([docs/board.md](docs/board.md)), a web portal's SDK adapter
   ([docs/portal.md](docs/portal.md)), an Electron shell for Steam, with optional Steamworks ([docs/desktop.md](docs/desktop.md)).
   - `umm-dev copy <path>` writes one of those files into the game. Line 1 is a header naming this

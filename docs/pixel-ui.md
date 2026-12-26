@@ -22,10 +22,11 @@ ships in the game is **copied**, from `runtime/ui/` ([runtime.md](runtime.md)):
 | `pixel-line.ts` | A map's roads, a route and its marks, on a grid of squares |
 | `pixel-round.ts` | Touch sticks and thumb buttons, round, in square pixels |
 | `pixelate.ts` | Brings a smooth drawing made to order down to pixels, in the page |
+| `pixel-brush.ts` | Draws the type, the paper, a window and pictures on a canvas, for a share card or a clip |
 
 Take only what the game uses: `pixel.ts`, `pixel-grid.ts` and `pixel-ui.css` are enough for a first
-screen. `pixel-icon.ts`, `pixel-people.ts` and `pixel-round.ts` need `pixel-grid.ts` beside them, and
-`pixel-crew.ts` needs `pixel-people.ts`.
+screen. `pixel-icon.ts`, `pixel-people.ts`, `pixel-round.ts` and `pixel-brush.ts` need `pixel-grid.ts`
+beside them, and `pixel-crew.ts` needs `pixel-people.ts`.
 
 **What stays in the game** is what makes it look like that game: the faces' names, the pictures and
 their palette, the plate over a card and the strip along it, the hats, and any key colour past the three
@@ -422,6 +423,81 @@ player's own colours. `putPixels(el, svg, 60, 24, 'bubble')` puts a canvas 60 by
 the colour most of it had, never a mix. Show it at `calc(var(--px) * 60)` with `image-rendering: pixelated`.
 It keeps the last 60 it made.
 
+## `runtime/ui/pixel-brush.ts`
+
+**Exports:** `brush(context, u, look)`, `loadFaces(look)`, `capital(rows)`, `wrap(text, room, wide)`,
+`balance(text, room, wide)`, and the types `Look`, `Rows`, `TallRows`, `Type`, `Paper`, `Frame`, `Plate`,
+`Metal`, `Label` and `Brush`.
+
+A recording of the game's canvas does not see the page, and neither does a picture saved from one. So a share
+card and a clip's titles draw the UI again, with this. The game passes its faces, its colours and its
+pictures; the file has none.
+
+```ts
+import { balance, brush, type Frame, loadFaces, type Metal, type Paper } from './pixel-brush'
+
+const LOOK = { small: 'Toy Small', tall: 'Toy Tall', ink: '#101020' }
+const PAPER: Paper = { fill: '#f8f0e0', lit: '#f8f8f8', lip: '#c8b898', line: '#181828' }
+const WINDOW: Frame = { fill: '#f8f0e0', mid: '#4880e0', lite: '#a0d0f8', dark: '#203888' }
+const GOLD: Metal = [['#f8f8f0', 4], ['#f8e838', 4], ['#f8b000', 4], ['#d06000', 4]]
+
+canvas.width = 1200
+canvas.height = 630
+await loadFaces(LOOK)
+const c = canvas.getContext('2d', { willReadFrequently: true })
+const b = brush(c, 3, LOOK) // 400 by 210 card pixels, three of the canvas's to each
+b.box(0, 0, 400, 210, '#3070c0')
+b.metal('Jackpot', 14, 20, 40, GOLD)
+b.win(14, 60, 200, 60, WINDOW)
+const lines = balance(what, 180, (line) => b.wide(line))
+lines.forEach((line, i) => b.word(line, 24, 70 + i * 10, '#181828'))
+b.paper(14, 140, b.wide('Order 3') + 12, 15, PAPER)
+b.word('Order 3', 20, 144, '#181828')
+```
+
+**Everything is in card pixels,** `u` of the canvas's own to each, and `u` is a whole number: `brush` throws on
+any other. A place that comes out at a half is moved to a whole one, the same way for each part of a box.
+
+**A word is placed by the top of its capitals,** at `rows` to a line. Centre one in a box `h` high at
+`y + (h - capital(rows)) / 2`.
+
+| `rows` | Face | On the page | Capital |
+|---|---|---|---|
+| 10 | small, bold unless `bold: false` | `--t1` | 7 rows |
+| 20 | tall | `--t2` | 12 rows |
+| 40 | tall | `--t3` | 24 rows |
+| 60 | tall, for one big word | none | 36 rows |
+
+| Call | Draws |
+|---|---|
+| `box(x, y, w, h, fill)` | A box of one colour. |
+| `word(text, x, y, fill, type?)` | A word. `ring` is how many pixels of ink go round it, with one more below; 1 is `px-outlined`. `shadow` is a colour for one shadow, down and right. |
+| `wide(text, type?)` | Nothing. It gives a word's width, without the empty column after its last letter. |
+| `metal(text, x, y, rows, bands, foot?)` | `px-metal` with `px-inked`, in the tall face. A band is a colour and how many rows of it, of the 16 in a line at 20: a row is 0.05em of `--metal`. `foot` is a colour for a solid foot under the word. |
+| `paper(x, y, w, h, paper)` | `px-paper`. |
+| `flat(x, y, w, h, fill)` | One colour with a line of ink round it. |
+| `inked(x, y, w, h, foot?, line?)` | Only the ink, for a box the game fills itself. `foot` is how much more of it is below. |
+| `win(x, y, w, h, frame)` | A sheet in a frame of three shades, which reaches five pixels outside it and six below. |
+| `plate(x, y, w, h, plate)` | The three bands across a window's top, and two lines under them. |
+| `grid(rows, palette, x, y, k?)` | A picture from `pixel-grid.ts`, `k` card pixels to a letter. |
+| `strip(rows, palette, x, y, w)` | A picture over and over along a width: a game's own stripe. |
+| `tiles(x, y, w, h, size, fill)` | Every other square of a ground. |
+| `labels(items, { x, y, w, foot }, rest)` | Words on flat boxes, in rows. Where the room runs out, `rest(n)` makes the label that counts the `n` left. |
+
+**Load the faces first.** A canvas that draws before they arrive uses another font and says nothing.
+`loadFaces` gives false when one is missing or its name is wrong.
+
+**Ask for `willReadFrequently` on a card that is drawn once and saved.** The processor draws it then. A GPU
+softens type of about 160 to 320 of the canvas's pixels on every side: `rows` 60 at a `u` of 3 is 180.
+
+**Keep the colours in one module of the game,** and hold them to the sheet in a test, since the page reads the
+one and the picture the other:
+
+```ts
+const token = (name: string) => new RegExp(`${name}: (#[0-9a-f]{6});`).exec(sheet)?.[1]
+expect(PAPER.fill).toBe(token('--ui-paper'))
+```
+
 ## `runtime/ui/pixel-ui.css`
 
 | Class | For |
@@ -556,7 +632,10 @@ each.
    `umm-dev pixel-icons`. Move drawings the game made by hand into a file for `pixelIcons.hand`.
 6. **The people and the rest,** if the game has its own. Keep its hats and its coats, as drawings passed to
    `personSvg`.
-7. **Record it.** `umm-dev drift` lists every copy as `current`.
+7. **The pictures that leave the page.** If the game draws a card on a canvas, `umm-dev copy ui/pixel-brush.ts`
+   and swap its own box, word and frame code for the brush. Save the card before and after and compare them. A
+   copy that places words by the baseline takes `capital(rows)` off each `y`.
+8. **Record it.** `umm-dev drift` lists every copy as `current`.
 
 A game that names the pixel something else, and sets it on its HUD's root, adds `--px: var(--p)`
 there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked out on the page.
@@ -602,8 +681,11 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
   any mood. The second frame, the arms up, is drawn for a `happy` one only.
 - **People take no room.** They are placed over the card's top edge, so a card is laid out the same with
   them and without, and `fitCrew` only picks a size.
-- **The test** (`tests/pixel/pixel-font.slow.test.mjs`) draws every finish and the people at five screen
-  scales and checks that each UI pixel is one flat square.
+- **The brush draws a word with the canvas's own type,** so any script a player's name is in still shows. Its ink
+  is the word again, once for each place, and metal is a gradient with hard stops.
+- **The tests** (`tests/pixel/pixel-font.slow.test.mjs`) draw every finish and the people at five screen
+  scales and check that each UI pixel is one flat square. Another draws the paper, a window, the words and the
+  metal twice, by the sheet and by the brush, and holds the two pictures together pixel for pixel.
 
 ## Troubleshooting
 
@@ -615,7 +697,10 @@ there, and its own `--t1`, `--t2` and `--t3` beside it: the ones here are worked
 | `'ab' is not one character (a blank line inside a drawing?)` | A row was read as a character. | A drawing has no blank lines inside; an empty row is dots. |
 | Letters are uneven, some strokes thicker | A font size that is not `--t1`, `--t2` or `--t3`, or the wrong face at one. | Set the size by its variable. |
 | A word is soft along its top and foot | It is centred in a box with an odd number of pixels left over. | Change the box by one pixel. |
-| A letter's left and right edges are slightly soft on Windows, whatever its size | The system smooths all type sideways. | Nothing: a page cannot turn it off. |
+| A letter's left and right edges are slightly soft on Windows, whatever its size | The system smooths all type sideways. | Nothing: a page cannot turn it off, and nor can a canvas. |
+| A big word on a canvas is soft on every side | It is 160 to 320 of the canvas's pixels, and a GPU drew it. | `getContext('2d', { willReadFrequently: true })`. |
+| A card's words are in the wrong font | It was drawn before the faces arrived, or a name is wrong. | `await loadFaces(look)`, and check that it gives true. |
+| A small picture put on the card with `drawImage` is smoothed | The canvas's width was set after `brush` turned smoothing off, and that turns it on again. | Size the canvas first. |
 | Frames are half a pixel soft in a Playwright picture at a scale of 1.25 | `deviceScaleFactor` snaps boxes to CSS pixels first. A real screen does not. | Launch with `--force-device-scale-factor=1.25` and no viewport. |
 | Frames inside a panel are thicker or thinner than its type | The panel sets `--px` but not the type sizes. | Use `px-zoom`, which sets both. |
 | A metal word is a solid block | A rule of the game's sets `background` after it. | Set `--metal`, not `background`. |

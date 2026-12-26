@@ -61,8 +61,9 @@ import { setPixels } from '/pixel.js'
 import { grid, gridSvg } from '/pixel-grid.js'
 import { lookOf, personSvg, SPANNER } from '/pixel-people.js'
 import { crew, fitCrew, hopLetters, podium } from '/pixel-crew.js'
+import * as pixelBrush from '/pixel-brush.js'
 setPixels()
-Object.assign(window, { crew, fitCrew, hopLetters, lookOf, personSvg, podium })
+Object.assign(window, { pixelBrush, crew, fitCrew, hopLetters, lookOf, personSvg, podium })
 document.querySelector('#one').innerHTML = personSvg({ look: lookOf(1), mood: 'plain', hat: 'goggles', held: SPANNER })
 document.querySelector('#two').innerHTML = personSvg({ look: lookOf(2), mood: 'sad', hat: 'helmet' })
 document.querySelector('#card').innerHTML = crew(podium([3, 4, 5].map((n) => personSvg({ look: lookOf(n), hat: 'cap' }))))
@@ -332,6 +333,132 @@ describe('the pixel UI on a screen', () => {
           STEPS[Math.min(4, Math.floor(t) + over)],
         )
       }
+  })
+})
+
+describe('the brush', () => {
+  /** A game's own window, as its sheet would draw it: `win` is this on a canvas. */
+  const WINDOW = `background: #f8f0e0; box-shadow: 0 0 0 var(--px) #203888,
+    0 0 0 calc(var(--px) * 3) #4880e0,
+    calc(var(--px) * -1) calc(var(--px) * -1) 0 calc(var(--px) * 3) #a0d0f8,
+    var(--px) var(--px) 0 calc(var(--px) * 3) #203888,
+    0 calc(var(--px) * -2) 0 calc(var(--px) * 3) var(--ui-ink),
+    0 calc(var(--px) * 3) 0 calc(var(--px) * 3) var(--ui-ink),
+    calc(var(--px) * -2) 0 0 calc(var(--px) * 3) var(--ui-ink),
+    calc(var(--px) * 2) 0 0 calc(var(--px) * 3) var(--ui-ink)`
+  /** Its width and height in UI pixels: the page's half, and the canvas's under it. */
+  const [W, H] = [200, 118]
+
+  it('draws on a canvas what the page draws, pixel for pixel', async () => {
+    const n = 3
+    const own = await launchChromium(
+      await import('playwright'),
+      { headless: true, args: ['--disable-lcd-text'] },
+      () => {},
+    )
+    try {
+      const page = await open(
+        await own.newContext({ viewport: { width: W * n, height: H * 2 * n } }),
+      )
+      const faces = await page.evaluate(
+        async ({ n, W, H, WINDOW }) => {
+          document.documentElement.style.setProperty('--px', `${n}px`)
+          const at = (/** @type {number[]} */ ...[x = 0, y = 0, w = 0, h = 0]) =>
+            `padding:0;white-space:nowrap;--x:${x};--y:${y};--wide:${w};--high:${h}`
+          const hud = /** @type {HTMLElement} */ (document.querySelector('#hud'))
+          hud.innerHTML = `
+            <div class="px-paper" style="${at(6, 6, 80, 16)}"></div>
+            <div style="${at(100, 8, 90, 24)};${WINDOW}"></div>
+            <div style="${at(12, 9, 70, 10)};color:var(--ui-char)">Order 3 of 13, gj</div>
+            <div class="px-outlined" style="${at(8, 30, 80, 10)}"><b>Bold words, +250</b></div>
+            <div class="px-tall px-outlined" style="${at(8, 48, 104, 16)}">Tall words 42</div>
+            <div class="px-metal px-inked" style="${at(118, 48, 76, 16)}">Jackpot 7</div>
+            <div class="px-metal px-metal-steel px-metal-big px-inked" style="${at(8, 74, 180, 32)}">12:34 Win!</div>
+            <canvas width="${W * n}" height="${H * n}" style="padding:0;left:0;top:${H * n}px;width:${W * n}px;height:${H * n}px"></canvas>`
+          const { brush, capital, loadFaces } = /** @type {any} */ (window).pixelBrush
+          const page = getComputedStyle(document.documentElement)
+          const v = (/** @type {string} */ name) => page.getPropertyValue(name).trim()
+          const look = { small: 'Toy Small', tall: 'Toy Tall', ink: v('--ui-ink') }
+          const faces = [await loadFaces(look), await loadFaces({ ...look, tall: 'Toy Tal' })]
+          const canvas = /** @type {HTMLCanvasElement} */ (hud.querySelector('canvas'))
+          const b = brush(canvas.getContext('2d'), n, look)
+          b.box(0, 0, W, H, '#506070')
+          b.paper(6, 6, 80, 16, {
+            fill: v('--ui-paper'),
+            lit: v('--ui-white'),
+            lip: v('--ui-paper-lip'),
+            line: v('--ui-char'),
+          })
+          b.win(100, 8, 90, 24, {
+            fill: '#f8f0e0',
+            mid: '#4880e0',
+            lite: '#a0d0f8',
+            dark: '#203888',
+          })
+          // A line of the small face is 10 rows with its capitals on the second; the tall one's is 16, on the third.
+          b.word('Order 3 of 13, gj', 12, 10, v('--ui-char'), { bold: false })
+          b.word('Bold words, +250', 8, 31, v('--ui-white'), { ring: 1 })
+          b.word('Tall words 42', 8, 50, v('--ui-white'), { rows: 20, ring: 1 })
+          const gold = ['#f8f8f0', '#f8e838', '#f8b000', '#d06000'].map((c) => [c, 4])
+          b.metal('Jackpot 7', 118, 50, 20, gold)
+          const steel = [
+            ['#f8f8f8', 7],
+            ['#c8d8e8', 4],
+            ['#90a0b0', 5],
+          ]
+          b.metal('12:34 Win!', 8, 78, 40, steel)
+          // Drawn by the processor, as a card's canvas should be: a GPU softens type this big on every side.
+          // A capital stands where it is put and is as high as \`capital\` says, in every size.
+          const high = [10, 20, 40, 60].map((rows) => {
+            const own = document.createElement('canvas')
+            own.width = 100 * n
+            own.height = 60 * n
+            const c = /** @type {CanvasRenderingContext2D} */ (
+              own.getContext('2d', { willReadFrequently: true })
+            )
+            brush(c, n, look).word('H', 5, 9, '#f8f8f8', { rows })
+            const { data } = c.getImageData(0, 0, own.width, own.height)
+            const lit = []
+            for (let y = 0; y < own.height; y++) {
+              const row = data.subarray(y * own.width * 4, (y + 1) * own.width * 4)
+              if (row.some((v) => v > 0)) lit.push(y)
+            }
+            return [(lit[0] ?? 0) / n, lit.length / n, capital(rows)]
+          })
+          return { faces, high }
+        },
+        { n, W, H, WINDOW },
+      )
+      expect(faces.faces, 'a face whose name is wrong is missing').toEqual([true, false])
+      expect(faces.high).toEqual([
+        [9, 7, 7],
+        [9, 12, 12],
+        [9, 24, 24],
+        [9, 36, 36],
+      ])
+      const png = await page.screenshot()
+      if (process.env.PIXEL_UI_SHOTS)
+        fs.writeFileSync(path.join(process.env.PIXEL_UI_SHOTS, 'pixel-brush.png'), png)
+      const { width, data } = decodePng(png)
+      // The middle of each UI pixel: Windows softens a letter's left and right edges by part of a screen one.
+      const at = (/** @type {number} */ x, /** @type {number} */ y) => {
+        const i = ((y * n + 1) * width + x * n + 1) * 4
+        return [...data.subarray(i, i + 3)]
+      }
+      const off = []
+      const colours = new Set()
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const [page, canvas] = [at(x, y), at(x, y + H)]
+          colours.add(canvas.join(' '))
+          if (page.some((v, i) => Math.abs(v - (canvas[i] ?? 0)) > SLACK))
+            off.push(`${x},${y}: ${page} on the page, ${canvas} on the canvas`)
+        }
+      expect(off).toEqual([])
+      expect(colours.size, 'something is drawn').toBeGreaterThan(12)
+    } finally {
+      await own.close()
+    }
   })
 })
 

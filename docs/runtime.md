@@ -3,7 +3,7 @@
 Code that ships inside a game's build lives in `runtime/`, as TypeScript: the perf HUD, the dev
 command bar, the gamepad profiles and stick shaping, the loading splash, the pure core of a
 procedural music sequencer and its instruments, a sim's seeded random numbers, deterministic math
-and fixed step, a social kernel (trust, closeness and gossip between agents), a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, a pixel UI's size, pictures and finishes, the security headers a site Worker sends, a web portal's SDK adapter, and an Electron shell for Steam. It is
+and fixed step, a social kernel (trust, closeness and gossip between agents), a three.js draw-call baker and merger, a world bend, a documentary camera that directs itself, a pixel UI's size, pictures, finishes and canvas brush, the security headers a site Worker sends, a web portal's SDK adapter, and an Electron shell for Steam. It is
 **copied**, not linked. `umm-dev copy` writes a file into the game with a header on line 1, and from then on
 the copy is the game's to change. `umm-dev drift` reports how far each copy has moved from the
 version it came from, and how far the installed version has moved since. Reach for it when a game
@@ -1377,6 +1377,7 @@ A 16-bit console game's UI: `pixel.ts` sets the UI's pixel to a whole number of 
 and metal type. Over those: `pixel-people.ts`, `pixel-crew.ts` and `pixel-people.css` are little people who
 stand on a card, `pixel-icon.ts` draws what `umm-dev pixel-icons` makes, `pixel-line.ts` draws a map's
 lines, `pixel-round.ts` round touch controls, and `pixelate.ts` brings a smooth drawing down to pixels.
+`pixel-brush.ts` draws the type, the paper, a window and pictures on a canvas, for a share card or a clip.
 None imports anything outside the folder. See [pixel-ui.md](pixel-ui.md), which says what needs what.
 
 ## Config: `runtime`
