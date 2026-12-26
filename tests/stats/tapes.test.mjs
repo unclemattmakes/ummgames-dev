@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { run as tapesCommand } from '../../src/commands/tapes.mjs'
-import { hasRemote, pullDaysApi } from '../../src/stats/index.mjs'
+import { hasRemote, PLAYTEST_MARK, pullDaysApi } from '../../src/stats/index.mjs'
 import {
   clock,
   findRun,
@@ -186,6 +186,21 @@ describe('the runs in a cache', () => {
     expect(runsOnDisk(cache, ['2026-12-18'], chunk).length).toBe(3)
     expect(runsOnDisk(cache, ['2026-12-01'], chunk)).toEqual([])
     expect(runsOnDisk(path.join(tmp, 'nowhere'), null, chunk)).toEqual([])
+  })
+
+  it("lists a playtest page's run under a site of its own, and can keep only those", async () => {
+    const own = path.join(tmp, 'playtest')
+    const sid = 'd'.repeat(24) + PLAYTEST_MARK
+    const when = { origin: 'https://game.example', at: '2026-12-18T12:00:00Z', secs: 30 }
+    await record(own, { sid, ...when })
+    await record(own, { sid: SID_A, ...when })
+    const runs = runsOnDisk(own, null, chunk)
+    expect(runs.map((r) => [r.id, r.site]).sort()).toEqual([
+      ['aaaaaaaa-0', 'site'],
+      ['dddddddd-0', 'playtest-page'],
+    ])
+    const only = listRuns(runs, chunk, { hz: 60, site: 'playtest-page' })
+    expect(only.rows.map((r) => r[0])).toEqual(['dddddddd-0'])
   })
 
   it('finds a run by its short id, and asks for the whole session id when two share it', () => {

@@ -7,7 +7,10 @@ import {
   arrivalRows,
   daysOf,
   formatArrivals,
+  isPlaytestSid,
   median,
+  PLAYTEST_MARK,
+  PLAYTEST_SITE,
   parseReportArgs,
   pullDays,
   readDays,
@@ -18,6 +21,16 @@ import {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'umm-dev-stats-'))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
+
+describe("a playtest page's sessions", () => {
+  it('are told by the same mark and named the same as in the file a game copies', async () => {
+    const file = new URL('../../runtime/stats/batch.ts', import.meta.url).href
+    const batch = await import(/* @vite-ignore */ file)
+    expect([PLAYTEST_MARK, PLAYTEST_SITE]).toEqual([batch.PLAYTEST_MARK, batch.PLAYTEST_SITE])
+    for (const sid of ['a'.repeat(32), 'a'.repeat(24) + PLAYTEST_MARK, PLAYTEST_MARK, null])
+      expect(isPlaytestSid(sid)).toBe(batch.isPlaytestSid(sid))
+  })
+})
 
 describe('parseReportArgs and daysOf', () => {
   it('reads the shared flags and leaves the rest', () => {

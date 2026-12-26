@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.1 (2026-12-26)
+
+- **Changed: a playtest page's sessions are read back under the site `playtest-page`, not `playtest`** (0.38.0).
+  Games already kept the runs of their own dev servers under `playtest`, so a report could not tell a stranger from
+  the developer. The ids and their ending are the same.
+- **To take it:** `umm-dev copy --force stats/batch.ts`.
+
 ## 0.38.0 (2026-12-26)
 
 A playtest page can hand a game its session id, so a stranger's answer, stats and recording are read together.

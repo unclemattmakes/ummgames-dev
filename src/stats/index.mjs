@@ -11,7 +11,7 @@ import path from 'node:path'
 
 /** The same two as runtime/stats/batch.ts, for tools that read kept objects with no game's copy. */
 export const PLAYTEST_MARK = '91a47e57'
-export const PLAYTEST_SITE = 'playtest'
+export const PLAYTEST_SITE = 'playtest-page'
 
 /**
  * @param {unknown} sid

@@ -87,7 +87,7 @@ Server-safe and page-safe: no DOM, no imports.
 | `StatsSpec<M, E>` | The game's half: `version`, `meta(raw)` and `event(raw)` |
 | `Unstamped<E>` | An event without `t` and `dev`, per member of a union: what `event(raw)` returns and `push` takes |
 | `parseBatch(spec, raw)` | The batch rebuilt from known fields only, or a reason string |
-| `parseStored(spec, raw)` | A kept object read back, with `at`, `site` and `browser`; or null. A playtest's session has the site `playtest` |
+| `parseStored(spec, raw)` | A kept object read back, with `at`, `site` and `browser`; or null. A playtest's session has the site `playtest-page` |
 | `PLAYTEST_MARK`, `PLAYTEST_SITE`, `isPlaytestSid(sid)` | How a playtest's session id ends, the site it is read back under, and whether an id is one ("Playtests" below) |
 | `isObj`, `oneOf`, `num`, `int`, `isSlug`, `isName`, `parsePos` | Checks for the game's parsers |
 | `SiteRule`, `siteOf(origin, rules)` | Which site an https origin is, or null |
@@ -210,8 +210,9 @@ game's other visitors. One session id does both.
    `https://<game>/#playtest=<id>`. It keeps the same id on whatever it records itself.
 2. The game calls `pageSessionId()` where it called `sessionId()`, once a page load, and gives the
    answer to its stats and its tapes.
-3. A report reads the session back under the site `playtest`: `parseStored` does it for the game's
-   own report, and `umm-dev tapes list` for its runs. `--site playtest` keeps only those.
+3. A report reads the session back under the site `playtest-page`: `parseStored` does it for the
+   game's own report, and `umm-dev tapes list` for its runs. `--site playtest-page` keeps only those.
+   A site rule of your own named `playtest`, for a dev server or a preview, is another thing.
 
 **No Worker changes.** The id is 32 hex characters like any other, so a Worker that is already
 deployed takes it. The last eight are always `PLAYTEST_MARK`; the first eight stay random, because

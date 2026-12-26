@@ -115,7 +115,9 @@ describe('parseStored', () => {
   it("reads a playtest's session as the playtest's, wherever it was played", () => {
     const kept = { ...good(), at: '2026-11-19T00:00:00.000Z', site: 'site', browser: 'firefox' }
     const sid = 'b'.repeat(24) + batch.PLAYTEST_MARK
-    expect(batch.parseStored(SPEC, { ...kept, sid }).site).toBe('playtest')
+    expect(batch.parseStored(SPEC, { ...kept, sid }).site).toBe('playtest-page')
+    // A game's own site of that name is left as it is.
+    expect(batch.parseStored(SPEC, { ...kept, site: 'playtest' }).site).toBe('playtest')
     // Still an object the Worker kept: no site at all is still refused.
     expect(batch.parseStored(SPEC, good({ sid }))).toBeNull()
   })

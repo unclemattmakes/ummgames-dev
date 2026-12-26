@@ -30,8 +30,11 @@ export type Device = (typeof DEVICES)[number]
  * deployed before this takes it. The ending and not the start: tools name a run by the first eight.
  */
 export const PLAYTEST_MARK = '91a47e57'
-/** The site a playtest's session is read back under (`parseStored`), wherever the game was. */
-export const PLAYTEST_SITE = 'playtest'
+/**
+ * The site a playtest's session is read back under (`parseStored`), wherever the game was. Not plain
+ * `playtest`: games already keep the runs of their own dev servers under that.
+ */
+export const PLAYTEST_SITE = 'playtest-page'
 /** Whether a session id was made for a playtest. */
 export const isPlaytestSid = (sid: unknown): sid is string =>
   typeof sid === 'string' && /^[0-9a-f]{32}$/.test(sid) && sid.endsWith(PLAYTEST_MARK)
