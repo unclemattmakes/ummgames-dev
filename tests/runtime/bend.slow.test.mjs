@@ -10,17 +10,22 @@ import ts from 'typescript'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchChromium } from '../../src/media/util.mjs'
 
-const BEND = ts.transpileModule(
-  fs.readFileSync(new URL('../../runtime/render/bend.ts', import.meta.url), 'utf8'),
-  { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } },
-).outputText
+/** @param {string} name */
+const strip = (name) =>
+  ts.transpileModule(
+    fs.readFileSync(new URL(`../../runtime/render/${name}.ts`, import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } },
+  ).outputText
+const BEND = strip('bend')
+const GLOBE = strip('globe').replace("'./bend'", "'/bend.js'")
 const THREE_BUILD = new URL('../../node_modules/three/build/', import.meta.url)
 const ORIGIN = 'http://bend.test'
 const PAGE = `<!doctype html><script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
 <body><script type="module">
 import * as THREE from 'three'
 import * as bend from '/bend.js'
-window.__t = { THREE, bend }
+import * as globe from '/globe.js'
+window.__t = { THREE, bend, globe }
 </script></body>`
 
 /** @type {import('playwright').Browser} */
@@ -39,6 +44,7 @@ beforeAll(async () => {
     const name = new URL(route.request().url()).pathname.slice(1)
     if (name === '') return route.fulfill({ contentType: 'text/html', body: PAGE })
     if (name === 'bend.js') return route.fulfill({ contentType: 'text/javascript', body: BEND })
+    if (name === 'globe.js') return route.fulfill({ contentType: 'text/javascript', body: GLOBE })
     if (/^three\.[a-z.]+\.js$/.test(name))
       return route.fulfill({
         contentType: 'text/javascript',
@@ -385,5 +391,91 @@ describe('render/bend in Chromium', () => {
     expect(r.standard).toContain('bendDome')
     expect(r.standard).toContain('directionalShadowMatrix')
     expect(r.standard).not.toContain('modelMatrix')
+  }, 60_000)
+})
+
+describe('render/globe in Chromium', () => {
+  it('draws a thing where its twin says, all round, and still draws a post pass', async () => {
+    const r = await page.evaluate(() => {
+      const { THREE, bend, globe } = /** @type {any} */ (window).__t
+      const SIZE = 256
+      bend.removeBend()
+      globe.installGlobe()
+      const focus = { x: 60.3, z: -21.7 }
+      globe.setGlobe({ radius: 12, ...focus })
+      const renderer = new THREE.WebGLRenderer({ antialias: false })
+      renderer.setPixelRatio(1)
+      renderer.setSize(SIZE, SIZE, false)
+      /** @type {string[]} */
+      const errors = []
+      renderer.debug.onShaderError = (
+        /** @type {WebGL2RenderingContext} */ gl,
+        /** @type {WebGLProgram} */ program,
+        /** @type {WebGLShader} */ vs,
+      ) => errors.push(`${gl.getProgramInfoLog(program)} | ${gl.getShaderInfoLog(vs)}`)
+      const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100)
+      camera.position.set(focus.x, 13, focus.z + 13)
+      camera.lookAt(focus.x, 0, focus.z)
+      camera.updateMatrixWorld()
+      const scene = new THREE.Scene()
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.3, 0.3),
+        new THREE.MeshBasicMaterial({ color: 0xff0000 }),
+      )
+      scene.add(box)
+      const gl = renderer.getContext()
+      const px = new Uint8Array(SIZE * SIZE * 4)
+      const middle = () => {
+        gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px)
+        let [n, sx, sy] = [0, 0, 0]
+        for (let i = 0; i < SIZE * SIZE; i++)
+          if (/** @type {number} */ (px[i * 4]) > 128) {
+            n++
+            sx += i % SIZE
+            sy += Math.floor(i / SIZE)
+          }
+        return { n, x: sx / n + 0.5, y: sy / n + 0.5 }
+      }
+      const spots = [
+        [0, 0, 0],
+        [5.2, 0, 1.1],
+        [-4.7, 1.5, -3.3],
+        [0.4, 2.2, -6.1],
+        [2.9, 0.4, 4.6],
+      ].map(([x, y, z]) => {
+        box.position.set(focus.x + Number(x), Number(y), focus.z + Number(z))
+        renderer.render(scene, camera)
+        const seen = middle()
+        const to = (/** @type {any} */ v) => {
+          v.project(camera)
+          return [((v.x + 1) / 2) * SIZE, ((v.y + 1) / 2) * SIZE]
+        }
+        const flat = to(box.position.clone())
+        const want = to(globe.onGlobe(box.position.clone()))
+        return { n: seen.n, seen: [seen.x, seen.y], want, flat }
+      })
+      // A full-screen quad at the world's zero, as a post pass draws one, with the focus far from it.
+      const quad = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+          fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+        }),
+      )
+      renderer.render(quad, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1))
+      const whole = middle().n
+      globe.removeGlobe()
+      renderer.dispose()
+      return { errors, spots, whole, all: SIZE * SIZE }
+    })
+    expect(pageErrors).toEqual([])
+    expect(r.errors).toEqual([])
+    for (const s of r.spots) {
+      expect(s.n).toBeGreaterThan(4)
+      expect(apart(s.seen, s.want)).toBeLessThan(1.5)
+    }
+    // The test can see the globe: flat, some of these are many pixels away.
+    expect(Math.max(...r.spots.map((s) => apart(s.want, s.flat)))).toBeGreaterThan(10)
+    expect(r.whole).toBe(r.all)
   }, 60_000)
 })

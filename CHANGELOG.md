@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.41.0 (2026-12-29)
 
-- **Docs: a world curve has no flat middle.** It warps oddly in motion. [docs/bend.md](docs/bend.md#no-flat-middle)
-  says why, and what to use in its place, and the quick start's rule no longer has one. No code changed.
+A curved world is a globe by default, with no flat middle.
+
+- **New in `runtime/`: `render/globe.ts`, the default curve.** The world wrapped round a ball that touches the ground where
+  the camera looks, on top of `render/bend.ts`. With it come the rule in JavaScript, culling by where things are drawn, a
+  press on the ground, and `cutToGlobe`, which keeps thin sheets of ground from passing through each other.
+- **Docs: no flat middle.** The kit's example had a flat disc in the middle of the curve. It warps oddly in motion, and
+  [docs/bend.md](docs/bend.md#no-flat-middle) says why. The quick start is the globe now.
+- **To take it:** nothing changes in a game with a curve of its own. To move to the globe, `umm-dev copy render/globe.ts`
+  beside your `bend.ts`, and take your old rule and culling out.
 
 ## 0.40.0 (2026-12-26)
 

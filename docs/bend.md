@@ -7,46 +7,116 @@ its **rule** (where a point in the scene is drawn), and the module puts it into 
 hands its uniforms to every program, keeps what must stay straight straight, and gives the rule
 back in JavaScript for whatever is placed by hand.
 
+**The default curve is a globe,** `runtime/render/globe.ts`: the world wrapped round a ball that touches
+the ground where the camera looks. Take it unless the game has a reason for another shape. The rest of
+this page is `bend.ts`, which the globe stands on and any other rule goes through.
+
 | Piece | Kind | What it does |
 |---|---|---|
-| `runtime/render/bend.ts` | copied | Installs a game's bend rule into three's vertex chunk; uniforms, opt-out, shadows, pointer picking |
+| `runtime/render/globe.ts` | copied | The default curve: the rule, its twin in JavaScript, culling, cutting ground to fit it, pressing on it |
+| `runtime/render/bend.ts` | copied | Installs a rule into three's vertex chunk; uniforms, opt-out, shadows, pointer picking |
 
-It imports `three`, which the game must depend on. Reach for it when a second thing in the game
+Both import `three`, which the game must depend on. Reach for them when a second thing in the game
 needs to know about the bend: a shader of its own, a HUD tag, a press on the ground.
 
-## Quick start
+## Quick start: the globe
 
-1. Copy the file:
+1. Copy both files, side by side:
 
    ```sh
    pnpm exec umm-dev copy render/bend.ts
+   pnpm exec umm-dev copy render/globe.ts
    ```
+
+2. Install it once, and move it with the camera:
+
+   ```ts
+   import { castsFlat, cutToGlobe, globeHit, installGlobe, onGlobe, setGlobe } from './render/globe'
+
+   installGlobe()                                   // at module load of the view
+   castsFlat(sun)                                   // each light that casts shadows
+   setGlobe({ radius: 46, x: target.x, z: target.z }) // each frame, before the draw
+   ```
+
+3. Use it where the game places things by hand:
+
+   ```ts
+   ground.geometry = cutToGlobe(ground.geometry, ground.matrixWorld)   // each flat sheet, once
+   onGlobe(tag.set(unit.x, 2, unit.z)).project(camera)                 // a HUD tag over a unit
+   const spot = globeHit(raycaster.ray)                                // a press, as the sim's { x, z }
+   setGlobe({ radius: 0, x: 0, z: 0 })                                 // flat: a room, a menu
+   ```
+
+| Name | What it does |
+|---|---|
+| `setGlobe({ radius, x, z, ground? })` | The globe for the next draw. `radius` in metres, 0 for flat. `ground` is the ground's height at the focus, 0 if not given. |
+| `onGlobe(p)` | Moves a point to where it is drawn, in place, and returns it. |
+| `cutToGlobe(geometry, matrix?)` | The geometry with a vertex wherever it crosses the edge of one of the globe's faces. |
+| `globeHit(ray)` | Where a ray meets the globe, as the sim's `{ x, z }`, or `null`. |
+| `pastHorizon(p, eye)` | True when the ground at `p` is behind the world. A marker to it should point the way on flat ground. |
+| `ballOnGlobe(sphere)` | A bounding sphere moved to where its contents are drawn, for a cull of the game's own. |
+| `castsFlat(light)` | Culls a light's shadows on the flat world, where they are worked out. |
+| `globeRule` | The rule itself. A `ShaderMaterial` takes `bendGlsl(globeRule)` and spreads `globeRule.uniforms`. |
+| `removeGlobe()` | Takes it all out: a test or a dev reload. |
+
+**The size** is chosen by eye. A camera that looks down 40 degrees or so from 25 metres likes 40 to 50. A
+smaller globe brings the horizon into the picture and hides what is coming; a camera near the ground needs
+a larger one.
+
+**Cutting is for ground.** The globe is made of flat faces, two triangles to each metre (`CELL`), and
+everything is set on them. A sheet cut on their edges lies on them exactly, so sheets laid a millimetre
+apart stay so. Keep the base ground small, about 130 metres, and move it with the focus by whole cells:
+past the horizon nobody sees it.
+
+## No flat middle
+
+**Do not leave a flat disc or strip in the middle of a curve whose middle follows the player.** Games
+here began with one, so that things near the player would be drawn where the sim has them. It warps
+oddly in motion, and it was taken out again. A still does not show it: walk or drive before judging a
+curve.
+
+Two things go wrong, and they have separate fixes:
+
+- **The edge of the flat part.** Ground is level inside it and bent outside, so each piece of ground
+  bends or straightens as the edge passes over it. Without the flat part, a fall by the square of the
+  distance only tilts as its middle moves, and the ground keeps its shape.
+- **Walls that stay upright.** A rule that only lowers points leaves a wall vertical on a slope, so a
+  building shears as it crosses the screen. Taking out the flat part does not cure this.
+
+The globe cures both: a point is as far round it as it is over the ground, and its height stands straight
+out from the middle. No flat map fits a ball exactly, so what is far off is drawn a little narrower (4% at
+half the radius away), and nothing else changes. If the camera only ever moves one way, a log fits
+exactly: the same rule with one distance in place of two.
+
+## A rule of the game's own
+
+1. Copy `render/bend.ts` alone.
 
 2. Write the rule, once in GLSL and once in JavaScript, reading the same array:
 
    ```ts
    import { type BendRule, installBend } from './render/bend'
 
-   /** Metres of fall per metre squared. There is no flat part in the middle: see "No flat middle". */
-   const DOME = new Float32Array([0.005, 0, 0, 0])
+   /** Metres of rise per metre squared, east and west of the middle. */
+   const PIPE = new Float32Array([0.02, 0])
 
-   export const dome: BendRule = {
+   export const pipe: BendRule = {
      glsl: /* glsl */ `
-       uniform vec4 bendDome;
+       uniform vec2 bendPipe;
        vec3 bendWorld(vec3 p) {
-         p.y -= bendDome.x * dot(p.xz, p.xz);
+         p.y += bendPipe.x * p.x * p.x;
          return p;
        }`,
-     uniforms: { bendDome: { value: DOME } },
+     uniforms: { bendPipe: { value: PIPE } },
      point(x, y, z, out) {
        out.x = x
-       out.y = y - DOME[0]! * (x * x + z * z)
+       out.y = y + PIPE[0]! * x * x
        out.z = z
        return out
      },
    }
 
-   installBend(dome) // once, before the first frame
+   installBend(pipe) // once, before the first frame
    ```
 
 3. Use the rule where the game places things by hand:
@@ -55,9 +125,9 @@ needs to know about the bend: a shader of its own, a HUD tag, a press on the gro
    import { groundHit, keepStraight } from './render/bend'
 
    keepStraight(cockpit)                                // never bent, and pays nothing
-   dome.point(unit.x, 2, unit.z, tag).project(camera)   // a HUD tag over a unit (tag: Vector3)
-   const press = groundHit(dome, raycaster.ray)         // { x, z } in the sim, or null
-   DOME[0] = inMenu ? 0 : 0.005                         // write into the array: every program sees it
+   pipe.point(unit.x, 2, unit.z, tag).project(camera)   // a HUD tag over a unit (tag: Vector3)
+   const spot = groundHit(pipe, raycaster.ray)          // a press, as the sim's { x, z }
+   PIPE[0] = inMenu ? 0 : 0.02                          // write into the array: every program sees it
    ```
 
 When it works, every mesh, instanced mesh, skinned mesh, line and point cloud in the scene
@@ -79,7 +149,7 @@ bends, with no change to any material.
   matrix), one of three's vectors, colours or matrices, or a texture. Pack floats into a `vec4`.
   `installBend` throws on a number, a plain array, `null`, a typed array of one number, or a
   render target's texture.
-- **Write into a value; never replace it.** `DOME[0] = 0`, `span.value.set(...)`, new pixels in
+- **Write into a value; never replace it.** `PIPE[0] = 0`, `span.value.set(...)`, new pixels in
   the same texture. A new object put in `holder.value` reaches no program built before.
 - **A value's `clone()` returns the value itself** once the rule is installed. That is how it
   gets through three's uniform cloning. Do not `clone()` a rule's vector to get a scratch copy.
@@ -182,46 +252,6 @@ new THREE.ShaderMaterial({
 
 `bendGlsl(rule)` is the rule's GLSL behind an include guard, so it is safe beside `<common>`.
 
-## No flat middle
-
-**Do not leave a flat disc or strip in the middle of a curve whose middle follows the player.** Games
-here began with one, so that things near the player would be drawn where the sim has them. It warps
-oddly in motion, and it was taken out again. A still does not show it: walk or drive before judging a
-curve.
-
-Two things go wrong, and they have separate fixes:
-
-- **The edge of the flat part.** Ground is level inside it and bent outside, so each piece of ground
-  bends or straightens as the edge passes over it. Without the flat part, a fall by the square of the
-  distance only tilts as its middle moves, and the ground keeps its shape.
-- **Walls that stay upright.** A rule that only lowers points leaves a wall vertical on a slope, so a
-  building shears as it crosses the screen. Taking out the flat part does not cure this.
-
-The rule that cures both wraps the world round a globe, or round a log if the camera never turns: a
-point is as far round it as it is over the ground, and its height stands straight out from the middle.
-Moving the middle then turns the world as one solid thing. A log lying along x:
-
-```glsl
-uniform vec4 bendLog; // 1 over the radius, and the z looked at
-vec3 bendWorld(vec3 p) {
-  float k = bendLog.x;
-  if (k == 0.0) return p;
-  float a = (p.z - bendLog.y) * k; // hold it under about 1.5, or far land comes round again
-  float h = sin(0.5 * a);
-  p.z = bendLog.y + sin(a) / k + p.y * sin(a);
-  p.y = p.y * cos(a) - 2.0 * h * h / k;
-  return p;
-}
-```
-
-What it asks of the game:
-
-- It moves things in plan as well as down, so `groundHit` does not fit it, and culling takes the second
-  fix under "What does not bend".
-- Only vertices bend. Long walls and big sheets of ground need cutting, and sheets laid millimetres
-  apart must be cut on the same lines, or they pass through each other as the world turns.
-- **A test for it:** the distance between any two drawn points stays the same as the middle moves.
-
 ## What does not bend
 
 | Thing | Why | What to do |
@@ -238,9 +268,12 @@ three has already dropped it: things pop at the frame's edges. Which fix depends
 - **The rule only lowers or raises.** Cull with a frustum that sees further the way the bend
   moves things (taller for a falling horizon), or set `frustumCulled = false` on the few large
   things near the edge.
-- **The rule moves things in plan.** Test each bounding sphere where it will be drawn: move its
+- **The globe.** `installGlobe` does it.
+- **Another rule that moves things in plan.** Test each bounding sphere where it will be drawn: move its
   centre with `rule.point` and grow its radius a little, since the rule moves a thing's parts
-  unevenly.
+  unevenly. Leave alone what the rule does not bend (`BEND_OFF`, a shader that does not read it). A
+  post pass draws a quad, which is a mesh too: moved with the rest it is dropped, and the whole
+  screen goes black once the player is far from the world's zero.
 
 ## Config
 
@@ -299,14 +332,14 @@ Run `umm-dev copy render/bend.ts --dry-run` first: over a file that is not a cop
 ### A dome round a fixed centre
 
 The ground falls by the square of the distance past a flat disc; one `vec4` holds strength and
-radius. This is the Quick start's rule with a flat disc in it. If the middle follows the player,
-take the disc out while you are there ("No flat middle", above).
+radius. If the middle follows the player, take `render/globe.ts` in place of adopting this one ("No
+flat middle", above).
 
 - **Goes:** the chunk patch, the eye-space function, the loop over `ShaderLib`, the zero-strength
   uniform for the shadow pass (`shadows: 'flat'` is the default and needs none), the game's own
   define and the function that marks materials with it (`BEND_OFF`, `keepStraight(root, skip)`),
   the ray march for the pointer (`groundHit`).
-- **Stays:** the strength setter (it writes `DOME[0]`), the horizon's dip for the sky, the
+- **Stays:** the strength setter (it writes the array), the horizon's dip for the sky, the
   culling camera. They are the rule's own geometry.
 - **Changes to check by eye:** `keepStraight` also marks `ShaderMaterial`s. A `ShadowMaterial` now
   bends, since the camera draws it.
@@ -360,6 +393,8 @@ calmer paths for the land and the far ridges; a texture, several `Vector4`s and 
 | The bend froze at its first value. | The game replaced `holder.value` with a new object. | Write into the first one. |
 | A shader fails with `'bendWorld' : redefinition`. | The rule's GLSL was pasted beside `<common>` without the guard. | Use `bendGlsl(rule)`. |
 | A shader fails with `'mvPosition' : undeclared identifier` in `worldpos_vertex`. | `shadows: 'bent'`, and a hand-written shader includes `worldpos_vertex` without `project_vertex` before it. | Include `project_vertex` first, or give the material `BEND_OFF`. |
+| The screen goes black far from the world's zero. | A cull of the game's own moves the post passes' quads. | "What does not bend", Culling. |
+| Sheets of ground flicker through each other as the player walks. | They have vertices in different places. | `cutToGlobe` on each. |
 | Things pop in and out at the frame's edges. | three culls by the flat world. | "What does not bend", Culling. |
 | Shadows slide off their casters far from the middle. | The shadow map is drawn one way and read the other: a hand patch left behind, or a custom depth material. | Remove the old patch. Pick one `shadows` mode. |
 | A HUD tag floats off its unit far from the middle. | The tag is projected from the flat place. | `rule.point` first, then `project(camera)`. |
@@ -368,6 +403,8 @@ calmer paths for the land and the far ridges; a texture, several `Vector4`s and 
 
 ## For agents
 
+- **A game that wants a curved world takes the globe.** Write a rule only for another shape, and never
+  one with a flat middle.
 - **Search for an existing bend before writing one.** Grep the game for `project_vertex` and
   `onBeforeCompile`. A game that patches the chunk by hand adopts this module; it does not get
   a second patch.
