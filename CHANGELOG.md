@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Docs: a world curve has no flat middle.** It warps oddly in motion. [docs/bend.md](docs/bend.md#no-flat-middle)
+  says why, and what to use in its place, and the quick start's rule no longer has one. No code changed.
+
 ## 0.40.0 (2026-12-26)
 
 Recordings of play are deleted from the developer's machine too, when the privacy page says they are.

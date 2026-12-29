@@ -27,22 +27,20 @@ needs to know about the bend: a shader of its own, a HUD tag, a press on the gro
    ```ts
    import { type BendRule, installBend } from './render/bend'
 
-   /** Metres of fall per metre squared, and the radius of the flat disc round the origin. */
-   const DOME = new Float32Array([0.005, 12, 0, 0])
+   /** Metres of fall per metre squared. There is no flat part in the middle: see "No flat middle". */
+   const DOME = new Float32Array([0.005, 0, 0, 0])
 
    export const dome: BendRule = {
      glsl: /* glsl */ `
        uniform vec4 bendDome;
        vec3 bendWorld(vec3 p) {
-         float d = max(0.0, length(p.xz) - bendDome.y);
-         p.y -= bendDome.x * d * d;
+         p.y -= bendDome.x * dot(p.xz, p.xz);
          return p;
        }`,
      uniforms: { bendDome: { value: DOME } },
      point(x, y, z, out) {
-       const d = Math.max(0, Math.hypot(x, z) - DOME[1]!)
        out.x = x
-       out.y = y - DOME[0]! * d * d
+       out.y = y - DOME[0]! * (x * x + z * z)
        out.z = z
        return out
      },
@@ -184,6 +182,46 @@ new THREE.ShaderMaterial({
 
 `bendGlsl(rule)` is the rule's GLSL behind an include guard, so it is safe beside `<common>`.
 
+## No flat middle
+
+**Do not leave a flat disc or strip in the middle of a curve whose middle follows the player.** Games
+here began with one, so that things near the player would be drawn where the sim has them. It warps
+oddly in motion, and it was taken out again. A still does not show it: walk or drive before judging a
+curve.
+
+Two things go wrong, and they have separate fixes:
+
+- **The edge of the flat part.** Ground is level inside it and bent outside, so each piece of ground
+  bends or straightens as the edge passes over it. Without the flat part, a fall by the square of the
+  distance only tilts as its middle moves, and the ground keeps its shape.
+- **Walls that stay upright.** A rule that only lowers points leaves a wall vertical on a slope, so a
+  building shears as it crosses the screen. Taking out the flat part does not cure this.
+
+The rule that cures both wraps the world round a globe, or round a log if the camera never turns: a
+point is as far round it as it is over the ground, and its height stands straight out from the middle.
+Moving the middle then turns the world as one solid thing. A log lying along x:
+
+```glsl
+uniform vec4 bendLog; // 1 over the radius, and the z looked at
+vec3 bendWorld(vec3 p) {
+  float k = bendLog.x;
+  if (k == 0.0) return p;
+  float a = (p.z - bendLog.y) * k; // hold it under about 1.5, or far land comes round again
+  float h = sin(0.5 * a);
+  p.z = bendLog.y + sin(a) / k + p.y * sin(a);
+  p.y = p.y * cos(a) - 2.0 * h * h / k;
+  return p;
+}
+```
+
+What it asks of the game:
+
+- It moves things in plan as well as down, so `groundHit` does not fit it, and culling takes the second
+  fix under "What does not bend".
+- Only vertices bend. Long walls and big sheets of ground need cutting, and sheets laid millimetres
+  apart must be cut on the same lines, or they pass through each other as the world turns.
+- **A test for it:** the distance between any two drawn points stays the same as the middle moves.
+
 ## What does not bend
 
 | Thing | Why | What to do |
@@ -261,7 +299,8 @@ Run `umm-dev copy render/bend.ts --dry-run` first: over a file that is not a cop
 ### A dome round a fixed centre
 
 The ground falls by the square of the distance past a flat disc; one `vec4` holds strength and
-radius. This is the Quick start's rule.
+radius. This is the Quick start's rule with a flat disc in it. If the middle follows the player,
+take the disc out while you are there ("No flat middle", above).
 
 - **Goes:** the chunk patch, the eye-space function, the loop over `ShaderLib`, the zero-strength
   uniform for the shadow pass (`shadows: 'flat'` is the default and needs none), the game's own
