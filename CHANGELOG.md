@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.42.0 (2026-12-29)
+
+The globe costs less to draw.
+
+- **Faster in `runtime/render/globe.ts`: the rule is worked out once a vertex.** It was three times, at the corners of the
+  face a vertex is on.
+- **New: `setGlobe({ eye })` and `behindGlobe(sphere)`.** Given the camera, the cull drops what is wholly behind the world.
+- **Changed: `CELL` is 0.5, and a face has no diagonal.** Ground cut with 0.41.0's `cutToGlobe` when the page loads is cut
+  for the new faces with no change.
+- **To take it:** `umm-dev copy --force render/globe.ts`, and pass `eye: camera.position` once the camera is placed. A
+  base ground that moved by whole `CELL`s can move by whole metres.
+
 ## 0.41.0 (2026-12-29)
 
 A curved world is a globe by default, with no flat middle.

@@ -12,6 +12,7 @@ const load = (rel) =>
 const {
   CELL,
   ballOnGlobe,
+  behindGlobe,
   castsFlat,
   cutToGlobe,
   globeHit,
@@ -113,11 +114,12 @@ describe('render/globe: a sheet of ground', () => {
     return most
   }
 
-  it('lies on the globe everywhere once it is cut, and not before', () => {
+  it('lies on the globe once it is cut, and not before', () => {
     setGlobe({ radius: R, x: 1.3, z: -2.2 })
     const disc = new THREE.CircleGeometry(6, 20).rotateX(-Math.PI / 2).translate(3.3, 0, 0.4)
     expect(off(disc)).toBeGreaterThan(0.02)
-    expect(off(cutToGlobe(disc))).toBeLessThan(1e-4)
+    // The faces are set by the square of the distance, not the true round: a fifth of a millimetre at the most.
+    expect(off(cutToGlobe(disc))).toBeLessThan(2e-4)
   })
 
   it('is given back as it is when it crosses nothing', () => {
@@ -140,6 +142,26 @@ describe('render/globe: culling', () => {
         expect(drawn.center.distanceTo(onGlobe(p))).toBeLessThanOrEqual(drawn.radius)
       }
     }
+  })
+
+  it('drops what is behind the world, and only with an eye', () => {
+    const eye = new THREE.Vector3(0, 16, 18)
+    /** @param {number} z @param {number} r */
+    const ball = (z, r) => ballOnGlobe(new THREE.Sphere(new THREE.Vector3(0, r, z), r))
+    setGlobe({ radius: R, x: 0, z: 0, eye })
+    expect(behindGlobe(ball(-45, 1))).toBe(true)
+    expect(behindGlobe(ball(-10, 1))).toBe(false)
+    // As far off, but tall enough to show over the horizon.
+    expect(behindGlobe(ball(-45, 15))).toBe(false)
+    // Whatever is dropped has the globe between it and the eye.
+    for (let z = -58; z < 20; z += 2) {
+      const b = ball(z, 1)
+      if (!behindGlobe(b)) continue
+      const top = b.center.clone().add(new THREE.Vector3(0, b.radius, 0))
+      expect(globeHit(new THREE.Ray(eye.clone(), top.sub(eye).normalize()))).not.toBeNull()
+    }
+    setGlobe({ radius: R, x: 0, z: 0 })
+    expect(behindGlobe(ball(-45, 1))).toBe(false)
   })
 
   it('moves what bends, and leaves alone what does not', () => {

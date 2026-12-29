@@ -35,7 +35,7 @@ needs to know about the bend: a shader of its own, a HUD tag, a press on the gro
 
    installGlobe()                                   // at module load of the view
    castsFlat(sun)                                   // each light that casts shadows
-   setGlobe({ radius: 46, x: target.x, z: target.z }) // each frame, before the draw
+   setGlobe({ radius: 46, x: target.x, z: target.z, eye: camera.position }) // each frame, before the draw
    ```
 
 3. Use it where the game places things by hand:
@@ -49,12 +49,13 @@ needs to know about the bend: a shader of its own, a HUD tag, a press on the gro
 
 | Name | What it does |
 |---|---|
-| `setGlobe({ radius, x, z, ground? })` | The globe for the next draw. `radius` in metres, 0 for flat. `ground` is the ground's height at the focus, 0 if not given. |
+| `setGlobe({ radius, x, z, ground?, eye? })` | The globe for the next draw. `radius` in metres, 0 for flat. `ground` is the ground's height at the focus, 0 if not given. `eye` is the camera, once it is placed for the frame: with it, what is behind the world is not drawn. Leave it out if several cameras draw in a frame. |
 | `onGlobe(p)` | Moves a point to where it is drawn, in place, and returns it. |
 | `cutToGlobe(geometry, matrix?)` | The geometry with a vertex wherever it crosses the edge of one of the globe's faces. |
 | `globeHit(ray)` | Where a ray meets the globe, as the sim's `{ x, z }`, or `null`. |
 | `pastHorizon(p, eye)` | True when the ground at `p` is behind the world. A marker to it should point the way on flat ground. |
 | `ballOnGlobe(sphere)` | A bounding sphere moved to where its contents are drawn, for a cull of the game's own. |
+| `behindGlobe(sphere)` | True when a sphere from `ballOnGlobe` is wholly behind the world. |
 | `castsFlat(light)` | Culls a light's shadows on the flat world, where they are worked out. |
 | `globeRule` | The rule itself. A `ShaderMaterial` takes `bendGlsl(globeRule)` and spreads `globeRule.uniforms`. |
 | `removeGlobe()` | Takes it all out: a test or a dev reload. |
@@ -63,10 +64,13 @@ needs to know about the bend: a shader of its own, a HUD tag, a press on the gro
 smaller globe brings the horizon into the picture and hides what is coming; a camera near the ground needs
 a larger one.
 
-**Cutting is for ground.** The globe is made of flat faces, two triangles to each metre (`CELL`), and
-everything is set on them. A sheet cut on their edges lies on them exactly, so sheets laid a millimetre
-apart stay so. Keep the base ground small, about 130 metres, and move it with the focus by whole cells:
-past the horizon nobody sees it.
+**Cutting is for ground.** The globe is made of flat faces, half a metre a side (`CELL`), and everything
+is set on them. A sheet cut on their edges lies on them to a small part of a millimetre, so sheets laid a
+millimetre apart stay so. The base ground, under every other sheet, does with a vertex a metre. Keep it
+small, about 130 metres, and move it with the focus by whole metres: past the horizon nobody sees it.
+
+**What it costs** is mostly what comes over the top of the frame: more things, and more lamps. The rule
+itself is worked out once a vertex.
 
 ## No flat middle
 

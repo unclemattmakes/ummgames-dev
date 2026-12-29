@@ -8,20 +8,20 @@
  * moving the focus turns the world under the camera.
  *
  * A mesh bends at its vertices only. Two sheets of ground millimetres apart, with their vertices at different places, would
- * pass through each other between them. So the globe has flat faces, two triangles to each `CELL` of the ground, and
- * `cutToGlobe` gives a sheet a vertex wherever it crosses the edge of one. Each then lies on the globe everywhere, as far
- * from the next as it was laid.
+ * pass through each other between them. So the globe has flat faces, one to each `CELL` of the ground, and `cutToGlobe`
+ * gives a sheet a vertex wherever it crosses the edge of one. Each then lies on the globe everywhere, as far from the next
+ * as it was laid, to a fraction of a millimetre.
  *
  *   installGlobe()                              // once, at module load of the view
- *   setGlobe({ radius: 46, x, z })              // each frame, before the draw: the camera's target
+ *   setGlobe({ radius: 46, x, z, eye })         // each frame, before the draw: the camera's target, and the camera
  *   onGlobe(tag.set(x, 2, z)).project(camera)   // whatever is put on the screen by hand
  *   ground.geometry = cutToGlobe(ground.geometry, ground.matrixWorld)
  */
 import * as THREE from 'three'
 import { BEND_OFF, type BendRule, installBend, removeBend } from './bend'
 
-/** Metres of ground a side to each pair of the globe's faces, from the world's zero. */
-export const CELL = 1
+/** Metres of ground a side to each of the globe's faces, from the world's zero. */
+export const CELL = 0.5
 
 /** Past this far round, radians, the world goes straight on down: far land must not come round the globe. */
 const FAR = 1.5
@@ -34,17 +34,54 @@ export interface Globe {
   z: number
   /** The ground's height there. Heights are measured from it. */
   ground?: number
+  /**
+   * Where the camera is. With it, what is wholly behind the world is not drawn. Leave it out where more than one camera
+   * draws the globe in a frame.
+   */
+  eye?: Readonly<{ x: number; y: number; z: number }> | undefined
 }
 
 /** What every program reads: 1 over the radius (0 lies flat), the ground's height, and the focus. */
 const GLOBE = new Float32Array(4) as Float32Array & Record<0 | 1 | 2 | 3, number>
 
 /** The globe for the next draw. */
-export function setGlobe({ radius, x, z, ground = 0 }: Globe): void {
+export function setGlobe({ radius, x, z, ground = 0, eye }: Globe): void {
   GLOBE[0] = radius > 0 ? 1 / radius : 0
   GLOBE[1] = ground
   GLOBE[2] = x
   GLOBE[3] = z
+  hides = false
+  if (!eye || GLOBE[0] === 0) return
+  // The faces lie a little inside the round globe, so what hides is a little smaller than it.
+  const r = radius - radius * (CELL / radius) ** 2 - 0.02
+  axis.set(x - eye.x, ground - radius - eye.y, z - eye.z)
+  const far = axis.length()
+  if (far <= r) return
+  hides = true
+  from.set(eye.x, eye.y, eye.z)
+  axis.divideScalar(far)
+  rim = (far * far - r * r) / far
+  sin = r / far
+  cos = Math.sqrt(1 - sin * sin)
+}
+
+/** What the globe hides from the eye: a cone past its rim. */
+let hides = false
+const from = new THREE.Vector3()
+const axis = new THREE.Vector3()
+const way = new THREE.Vector3()
+let rim = 0
+let sin = 0
+let cos = 1
+
+/** True when a ball, where it is drawn, is wholly behind the world. Never, when `setGlobe` was given no eye. */
+export function behindGlobe({ center, radius }: THREE.Sphere): boolean {
+  if (!hides) return false
+  way.copy(center).sub(from)
+  const along = way.dot(axis)
+  if (along - radius < rim) return false
+  const across = Math.sqrt(Math.max(0, way.lengthSq() - along * along))
+  return across * cos - along * sin < -radius
 }
 
 interface Point {
@@ -70,29 +107,22 @@ function round(x: number, z: number, high: number, out: Point): void {
   out.z = GLOBE[3] + oz * away
 }
 
+/**
+ * How far the globe's faces lie under the round globe, over a place on the ground. The ground falls by the square of the
+ * distance, near enough, so what a straight line between two corners misses is the same in every face.
+ */
+function under(x: number, z: number): number {
+  const u = x / CELL - Math.floor(x / CELL)
+  const v = z / CELL - Math.floor(z / CELL)
+  return 0.5 * GLOBE[0] * CELL * CELL * (u * (1 - u) + v * (1 - v))
+}
+
 const A: Point = { x: 0, y: 0, z: 0 }
-const B: Point = { x: 0, y: 0, z: 0 }
-const C: Point = { x: 0, y: 0, z: 0 }
 
 /** A point in the world, moved to where it is drawn. Every `project(camera)` of something in the scene goes through it. */
 export function onGlobe<T extends Point>(p: T): T {
   if (GLOBE[0] === 0) return p
-  const i = Math.floor(p.x / CELL)
-  const j = Math.floor(p.z / CELL)
-  const u = p.x / CELL - i
-  const v = p.z / CELL - j
-  const high = p.y - GLOBE[1]
-  const near = u + v < 1
-  const corner = near ? 0 : 1
-  round((i + 1) * CELL, j * CELL, high, A)
-  round(i * CELL, (j + 1) * CELL, high, B)
-  round((i + corner) * CELL, (j + corner) * CELL, high, C)
-  const a = near ? u : 1 - v
-  const b = near ? v : 1 - u
-  const c = 1 - a - b
-  p.x = A.x * a + B.x * b + C.x * c
-  p.y = A.y * a + B.y * b + C.y * c
-  p.z = A.z * a + B.z * b + C.z * c
+  round(p.x, p.z, p.y - GLOBE[1] - under(p.x, p.z), p)
   return p
 }
 
@@ -100,29 +130,22 @@ export function onGlobe<T extends Point>(p: T): T {
 export const globeRule: BendRule = {
   glsl: /* glsl */ `
 uniform vec4 bendGlobe;
-vec3 globeRound(vec2 at, float high) {
+vec3 bendWorld(vec3 p) {
   float k = bendGlobe.x;
-  vec2 o = at - bendGlobe.zw;
+  if (k == 0.0) return p;
+  vec2 t = fract(p.xz / ${CELL.toFixed(3)});
+  float high = p.y - bendGlobe.y - ${(0.5 * CELL * CELL).toFixed(4)} * k * dot(t, 1.0 - t);
+  vec2 o = p.xz - bendGlobe.zw;
   float d = max(length(o), 1e-4);
   float a = min(d * k, ${FAR.toFixed(3)});
   float past = d - a / k;
-  float s = sin(a);
-  float c = cos(a);
-  float h = sin(0.5 * a);
-  vec2 xz = bendGlobe.zw + o * ((s / k + high * s + past * c) / d);
-  return vec3(xz.x, bendGlobe.y + high * c - 2.0 * h * h / k - past * s, xz.y);
-}
-vec3 bendWorld(vec3 p) {
-  if (bendGlobe.x == 0.0) return p;
-  float cell = ${CELL.toFixed(3)};
-  vec2 i = floor(p.xz / cell);
-  vec2 t = p.xz / cell - i;
-  float high = p.y - bendGlobe.y;
-  float upper = step(1.0, t.x + t.y);
-  vec2 w = mix(t, 1.0 - t.yx, upper);
-  return globeRound((i + vec2(1.0, 0.0)) * cell, high) * w.x
-    + globeRound((i + vec2(0.0, 1.0)) * cell, high) * w.y
-    + globeRound((i + upper) * cell, high) * (1.0 - w.x - w.y);
+  float s = sin(0.5 * a);
+  float c = cos(0.5 * a);
+  float side = 2.0 * s * c;
+  float up = 1.0 - 2.0 * s * s;
+  p.xz = bendGlobe.zw + o * ((side / k + high * side + past * up) / d);
+  p.y = bendGlobe.y + high * up - 2.0 * s * s / k - past * side;
+  return p;
 }
 `,
   uniforms: { bendGlobe: { value: GLOBE } },
@@ -214,7 +237,8 @@ function intersectsDrawn(this: THREE.Frustum, object: THREE.Object3D): boolean {
     if (own.geometry.boundingSphere === null) own.geometry.computeBoundingSphere()
     ball.copy(own.geometry.boundingSphere!)
   }
-  return this.intersectsSphere(ballOnGlobe(ball.applyMatrix4(object.matrixWorld)))
+  ballOnGlobe(ball.applyMatrix4(object.matrixWorld))
+  return this.intersectsSphere(ball) && !behindGlobe(ball)
 }
 
 /**
@@ -250,10 +274,7 @@ export function cutToGlobe(
   at: THREE.Matrix4 = new THREE.Matrix4(),
 ): THREE.BufferGeometry {
   if (!g.getAttribute('position') || Object.keys(g.morphAttributes).length > 0) return g
-  // The faces' edges lie along x, along z, and corner to corner.
-  let cut = cutAcross(g, at, 1, 0)
-  cut = cutAcross(cut, at, 0, 1)
-  return cutAcross(cut, at, 1, 1)
+  return cutAcross(cutAcross(g, at, 1, 0), at, 0, 1)
 }
 
 /** Cut along every line where `x * byX + z * byZ` is a whole number of cells. */
