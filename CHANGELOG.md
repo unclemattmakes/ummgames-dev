@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.43.0 (2026-12-30)
+
+`umm-dev gltf optimize` no longer flattens a model that is quantized already, or loses the empty nodes a game places
+things by.
+
+- **Fixed: shapes folded up to a point.** Positions that were whole numbers already (KHR_mesh_quantization: shorts, with
+  the scale on the node) were scaled to between -1 and 1 and rounded back into shorts, so each became -1, 0 or 1. Bytes
+  came out at the wrong size instead. Both are now stored exactly as they came, and their nodes are not touched.
+- **Fixed: empty nodes were dropped** unless they carried `extras`. A wheel's or a lamp's anchor, with a name and a place,
+  now stays. `--no-keep-empties` (`keepEmpties: false`) drops them as before.
+- **New: `--keep-origins`** (`keepOrigins: true`) leaves every node's position, turn and scale alone, and puts the mesh on
+  an unnamed child. Without it a node's origin still moves to the middle of its mesh, because games take the mesh by its
+  node's name. The command now says how many moved, and `optimizeGlb` returns `originsMoved`.
+- **Changed: `--no-keep-extras` alone no longer drops empty nodes.** Pass `--no-keep-empties` with it.
+- **Docs:** [docs/gltf.md](docs/gltf.md), "Where a node's origin goes", and three known issues of the same command.
+- **To take it:** nothing to change in a game. Files with no empty nodes and no quantized input come out byte for byte as
+  they did. A model that lost its anchors, or its shape, has to be exported and optimized again.
+
 ## 0.42.0 (2026-12-29)
 
 The globe costs less to draw.

@@ -27,28 +27,58 @@ Under npm, run it with `npx umm-dev`.
 ## `umm-dev gltf optimize`
 
 ```
-umm-dev gltf optimize <file...> [--level medium|high] [--no-keep-extras] [--dry-run]
+umm-dev gltf optimize <file...> [--level medium|high] [--keep-origins] [--no-keep-empties] [--no-keep-extras] [--dry-run]
 ```
 
-Each file is a `.glb`. The passes run in this order: `dedup()`, `weld()`,
-`prune({ keepExtras })`, `meshopt({ level })`.
+Each file is a `.glb`. The passes run in this order: `dedup()`, `weld()`, `prune()`, then the steps
+of `meshopt({ level })`: reorder, quantize, compress.
 
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--level` | `medium` or `high` | `medium` | meshopt's compression level. `high` is smaller and slower to write. |
-| `--no-keep-extras` | | keep them | Let prune remove nodes, meshes and materials that nothing uses, even when they carry `extras`. |
+| `--keep-origins` | | off | Leave every node's position, turn and scale alone, and put its mesh on an unnamed child ("Where a node's origin goes"). |
+| `--no-keep-empties` | | keep them | Let prune remove empty nodes: no mesh, no children. One with `extras` still stays. |
+| `--no-keep-extras` | | keep them | Let prune remove meshes, and nodes outside the scene, that nothing uses even when they carry `extras`. With `--no-keep-empties`, empty nodes with `extras` go too. |
 | `--dry-run` | | off | Print the sizes; write nothing. |
 | `-h`, `--help` | | | Print the usage. |
 
 **It never joins or flattens meshes.** Node `extras` often carry a game's tags (a collider, an
-entity, an id), and the game finds those nodes by name. Every node survives as itself.
+entity, an id), and the game finds those nodes by name. Every node in the scene survives, empty ones
+included: a wheel's or a lamp's anchor is an empty node with a name and a place.
 
-**It writes only when the result is smaller.** A file optimized once is already quantized, and
-quantizing it again usually makes it larger. So a second run leaves it alone and says so:
+**It writes only when the result is smaller.** A file optimized once has little left to give, so a
+second run usually leaves it alone and says so:
 
 ```
 public/assets/level-1.glb: 2200 -> 2376 bytes (108%) (not written: no smaller)
 ```
+
+**Positions that are whole numbers already stay as they are.** A builder can write them itself
+(KHR_mesh_quantization: bytes or shorts, with the scale on the node), on a grid it chose. Those
+meshes are compressed without another rounding, and their nodes are not touched. The same goes for a
+file this command has packed before.
+
+### Where a node's origin goes
+
+Quantizing stores a mesh's positions as whole numbers across its own box, and something has to hold
+the scale and offset that undo it. **By default that is the mesh's node,** so the mesh is drawn where
+it was, but the node's origin is now in the middle of the mesh and its scale is no longer 1. The
+command says how many moved:
+
+```
+public/models/cars.glb: 4966800 -> 1792000 bytes (36%)
+  origins moved to the middle of the mesh: 130 (--keep-origins leaves them)
+```
+
+That suits a loader which takes a mesh by its node's name and applies the node's matrix to it. It
+breaks a game that sets a node's position itself, turns it about its pivot, or measures from it.
+
+**With `--keep-origins` every node keeps its position, turn and scale,** and the mesh hangs on a new
+unnamed child that holds the scale and offset. In three.js `getObjectByName('car')` is then a group
+with the mesh inside it, not the mesh. Look for the mesh with `traverse`.
+
+Two kinds of node keep their origin without the option. One with children, or with an animation of
+its own, always gets the unnamed child. One whose mesh had whole numbers already keeps its mesh too.
 
 **Exit codes.**
 
@@ -64,7 +94,8 @@ public/assets/level-1.glb: 2200 -> 2376 bytes (108%) (not written: no smaller)
 umm-dev gltf optimize public/assets/*.glb                 # every GLB in a folder
 umm-dev gltf optimize art.glb --level high                # smaller, slower to write
 umm-dev gltf optimize art.glb --dry-run                   # how much it would save
-umm-dev gltf optimize art.glb --no-keep-extras            # let prune take tagged leftovers too
+umm-dev gltf optimize cars.glb --keep-origins             # the game places and turns these nodes
+umm-dev gltf optimize art.glb --no-keep-empties           # drop anchors nothing reads
 ```
 
 ## `@ummgames/dev/gltf`
@@ -72,7 +103,7 @@ umm-dev gltf optimize art.glb --no-keep-extras            # let prune take tagge
 ```js
 import { createGltfIO, decodeMeshoptGlb, optimizeGlb } from '@ummgames/dev/gltf'
 
-const { before, after, written } = await optimizeGlb('public/assets/level-1.glb', { level: 'high' })
+const { before, after, written, originsMoved } = await optimizeGlb('public/assets/level-1.glb', { level: 'high' })
 
 const io = await createGltfIO()                                 // ALL_EXTENSIONS, both meshopt codecs
 const doc = await io.readBinary(await decodeMeshoptGlb(bytes))  // bytes may be KHR_ or EXT_meshopt
@@ -82,7 +113,7 @@ const doc = await io.readBinary(await decodeMeshoptGlb(bytes))  // bytes may be 
 |---|---|
 | `createGltfIO()` | A `NodeIO` with `ALL_EXTENSIONS` and the meshopt encoder and decoder registered. Resolves once both are ready. It reads EXT_meshopt_compression; pass KHR files through `decodeMeshoptGlb` first. |
 | `decodeMeshoptGlb(glb)` | A GLB using KHR_ or EXT_meshopt_compression, as a plain GLB in a new `Buffer`. A GLB without meshopt comes back unchanged. |
-| `optimizeGlb(file, opts?)` | The pass behind the command. Resolves to `{ before, after, written }`, sizes in bytes. Rejects when the file is not a GLB. |
+| `optimizeGlb(file, opts?)` | The pass behind the command. Resolves to `{ before, after, written, originsMoved }`, sizes in bytes. Rejects when the file is not a GLB. |
 | `GLTF_PACKAGES` | The four packages as `name@version`, the versions the kit is tested with. |
 | `MESHOPT_EXTENSIONS` | `KHR_meshopt_compression` and `EXT_meshopt_compression`. |
 | `OPTIMIZE_LEVELS` | `medium` and `high`. |
@@ -92,11 +123,14 @@ const doc = await io.readBinary(await decodeMeshoptGlb(bytes))  // bytes may be 
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `level` | `'medium'` or `'high'` | `'medium'` | meshopt's compression level. |
-| `keepExtras` | boolean | `true` | Keep unused nodes, meshes and materials that carry `extras`, such as an empty node that marks a spawn point. |
+| `keepOrigins` | boolean | `false` | Leave every node's transform alone and put its mesh on an unnamed child ("Where a node's origin goes"). |
+| `keepEmpties` | boolean | `true` | Keep empty nodes, such as the anchor a wheel is placed by. |
+| `keepExtras` | boolean | `true` | Keep unused meshes, nodes outside the scene, and empty nodes, when they carry `extras`. |
 | `dryRun` | boolean | `false` | Measure the result but leave the file as it was. |
 
 `written` is `true` only when the file was rewritten: never on a dry run, and never when `after`
-is not smaller than `before`.
+is not smaller than `before`. `originsMoved` counts the nodes whose translation changed: always 0 with
+`keepOrigins`.
 
 **The glTF packages are imported only when a function runs.** `umm-dev` itself starts without
 them, and so does a game that imports `@ummgames/dev/gltf` but never calls it. A call without
@@ -128,9 +162,15 @@ KHR_mesh_quantization, which glTF-Transform reads with `ALL_EXTENSIONS`.
   meshoptimizer's decoder reads. `decodeMeshoptGlb` works on the container instead: it parses the GLB,
   decodes each compressed bufferView with meshoptimizer's `decodeGltfBuffer`, copies every other
   view, and builds a new BIN chunk. The fallback buffers, which hold no data, are dropped.
-- **optimize** decodes a KHR input that way, reads it with `createGltfIO()`, runs the four passes,
+- **optimize** decodes a KHR input that way, reads it with `createGltfIO()`, runs the passes,
   and writes with EXT_meshopt_compression. glTF-Transform's info logs (what prune removed) are
   quieted to warnings.
+- **Why not `meshopt()` itself.** glTF-Transform's `quantize()`, which it calls, cannot take positions
+  that are whole numbers but not normalized. It scales each to between -1 and 1 and writes it back
+  into the same array of shorts, where it rounds to -1, 0 or 1, and the shape folds up to nothing. It
+  skips bytes, but rescales their node all the same. So `src/gltf/pack.mjs` runs `meshopt()`'s steps
+  itself, with the same settings, and takes those meshes off their nodes while `quantize()` runs. For
+  a file without them the output is byte for byte what `meshopt()` gives.
 - **Optional peers.** The four packages are `peerDependencies` marked optional, so a game that
   never uses glTF installs none of them. The kit imports them with a dynamic `import()` inside
   each function, from the game's `node_modules`.
@@ -144,12 +184,16 @@ KHR_mesh_quantization, which glTF-Transform reads with `ALL_EXTENSIONS`.
 | `bufferView 3 reads buffer 1, which is not the GLB's BIN chunk.` | The GLB points at an external or data-URI buffer. | Re-export as one self-contained GLB. |
 | `(not written: no smaller)` on every run | The file is already optimized. | Nothing: optimize the fresh export, not the shipped file. |
 | The game loads the GLB with no geometry, or throws about EXT_meshopt_compression. | The loader has no meshopt decoder. | Set one: `loader.setMeshoptDecoder(MeshoptDecoder)` in three.js. |
-| A tagged empty node is gone. | It ran with `--no-keep-extras`. | Run without it: extras keep a node by default. |
+| An empty node is gone. | It ran with `--no-keep-empties`, or with a kit before 0.43.0, which kept only those with `extras`. | Update the kit, and run without it. |
+| A node turns about its middle, or lands in the wrong place when the game sets its position. | Its origin moved to the middle of its mesh. | Optimize the fresh export with `--keep-origins`. |
+| Every shape is flat or a point. | The export's positions were whole numbers already, and the kit was older than 0.43.0. | Update the kit and optimize the fresh export. |
 
 ## For agents
 
 - **Optimize the fresh export, not the shipped file.** Run it as the last step of the export
-  script, then commit the result. A second run leaves the file alone.
+  script, then commit the result. A second run has little to gain, and cannot bring an origin back.
+- **Read how the game uses a node before choosing.** If it places or turns nodes, or measures from
+  them, pass `--keep-origins`. If it takes a mesh by its node's name, do not.
 - **Read the size line.** A file that did not shrink says why. Exit 1 means a file failed and the
   others still ran.
 - **Never join or flatten meshes to save more.** The game finds nodes by name and reads their

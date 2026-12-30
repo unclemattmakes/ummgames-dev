@@ -42,8 +42,22 @@ export interface OptimizeGlbOptions {
   /** meshopt's compression level. Default `'medium'`. `'high'` is smaller and slower to write. */
   level?: 'medium' | 'high'
   /**
-   * Keep nodes, meshes and materials that nothing references but that carry `extras`, such as an
-   * empty node that marks a spawn point. Default `true`.
+   * Leave every node's translation, rotation and scale as they were, and put its mesh on a new
+   * unnamed child that carries the scale and offset quantization needs. Default `false`: the mesh
+   * stays on its node, where a loader that looks it up by name finds it, and the node takes the
+   * scale and offset, which moves its origin to the middle of the mesh. A node with children or an
+   * animation of its own gets the child either way, and a mesh whose positions were whole numbers
+   * already needs none.
+   */
+  keepOrigins?: boolean
+  /**
+   * Keep empty nodes: no mesh, no children, no extras, such as the anchor a wheel is placed by.
+   * Default `true`. When `false`, `keepExtras` still keeps those that carry extras.
+   */
+  keepEmpties?: boolean
+  /**
+   * Keep meshes that nothing references, nodes outside the scene, and empty nodes with
+   * `keepEmpties` off, when they carry `extras`. Default `true`.
    */
   keepExtras?: boolean
   /** Measure the result but leave the file as it was. Default `false`. */
@@ -60,12 +74,19 @@ export interface OptimizeGlbResult {
    * dry run. A file optimized once usually grows if optimized again, so it is left alone.
    */
   written: boolean
+  /**
+   * How many of the file's nodes have another translation in the result, because it took their
+   * mesh's offset. Always 0 with `keepOrigins`.
+   */
+  originsMoved: number
 }
 
 /**
- * Shrink a GLB in place: `dedup()`, `weld()`, `prune({ keepExtras })`, then
- * `meshopt({ level })`, which quantizes and writes EXT_meshopt_compression. It never joins or
- * flattens meshes, so every node keeps its name, its place and its extras. A
+ * Shrink a GLB in place: `dedup()`, `weld()`, `prune({ keepExtras, keepLeaves: keepEmpties })`,
+ * then the steps of `meshopt({ level })`, which quantize and write EXT_meshopt_compression. It
+ * never joins or flattens meshes, so every node keeps its name and its extras. Everything is drawn
+ * where it was, but see `keepOrigins` for the nodes themselves. Positions that are whole numbers
+ * already (KHR_mesh_quantization) are stored as they are, and their nodes are not touched. A
  * KHR_meshopt_compression input is decoded first. The file is rewritten only when the result is
  * smaller. Rejects when the file is not a GLB.
  */

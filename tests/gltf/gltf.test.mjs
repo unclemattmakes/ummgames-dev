@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Document, NodeIO } from '@gltf-transform/core'
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+import { ALL_EXTENSIONS, KHRMaterialsVolume, KHRMeshQuantization } from '@gltf-transform/extensions'
 import { meshopt } from '@gltf-transform/functions'
 import { MeshoptEncoder } from 'meshoptimizer'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -71,6 +71,116 @@ function makeDocument() {
   return doc
 }
 
+/** Corners of a box standing on the origin: 1.5 wide, 2 high, 1 deep, in 1024ths of a metre. */
+const BOX = [
+  [-768, 0, -512],
+  [768, 0, -512],
+  [768, 2048, -512],
+  [-768, 2048, -512],
+  [-768, 0, 512],
+  [768, 0, 512],
+  [768, 2048, 512],
+  [-768, 2048, 512],
+]
+const BOX_FACES = [
+  0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6,
+  1, 6, 5,
+]
+
+/**
+ * A box on a node at (3, 0, 0), its positions stored as `array` holds them, with `scale` on the node to
+ * bring them back to metres.
+ * @param {Int8Array | Int16Array | Float32Array} array
+ * @param {number} scale
+ * @param {boolean} [normalized]
+ */
+function boxDocument(array, scale, normalized = false) {
+  const doc = new Document()
+  const buffer = doc.createBuffer()
+  if (!(array instanceof Float32Array)) doc.createExtension(KHRMeshQuantization).setRequired(true)
+  const position = doc
+    .createAccessor()
+    .setType('VEC3')
+    .setArray(array)
+    .setNormalized(normalized)
+    .setBuffer(buffer)
+  const indices = doc
+    .createAccessor()
+    .setType('SCALAR')
+    .setArray(new Uint16Array(BOX_FACES))
+    .setBuffer(buffer)
+  const prim = doc
+    .createPrimitive()
+    .setAttribute('POSITION', position)
+    .setIndices(indices)
+    .setMaterial(doc.createMaterial('paint'))
+  const node = doc
+    .createNode('box')
+    .setMesh(doc.createMesh('box').addPrimitive(prim))
+    .setTranslation([3, 0, 0])
+    .setScale([scale, scale, scale])
+  doc.createScene('models').addChild(node)
+  // Data nothing uses, so the result is smaller and gets written.
+  doc.createAccessor('stray').setType('SCALAR').setArray(new Float32Array(900)).setBuffer(buffer)
+  return doc
+}
+
+/**
+ * Every corner the scene draws, in the world, to `digits` decimals and sorted: the shape a player sees,
+ * whatever the order of the vertices or the numbers they are stored as.
+ * @param {import('@gltf-transform/core').Document} doc
+ * @param {number} [digits]
+ */
+function drawn(doc, digits = 3) {
+  /** @type {Set<string>} */
+  const out = new Set()
+  for (const node of doc.getRoot().listNodes()) {
+    const m = node.getWorldMatrix()
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const position = /** @type {import('@gltf-transform/core').Accessor} */ (
+        prim.getAttribute('POSITION')
+      )
+      /** @type {number[]} */
+      const p = []
+      for (let i = 0; i < position.getCount(); i++) {
+        const [x = 0, y = 0, z = 0] = position.getElement(i, p)
+        const at = [0, 1, 2].map(
+          (k) =>
+            /** @type {number} */ (m[k]) * x +
+            /** @type {number} */ (m[4 + k]) * y +
+            /** @type {number} */ (m[8 + k]) * z +
+            /** @type {number} */ (m[12 + k]),
+        )
+        out.add(at.map((v) => (v + 0).toFixed(digits).replace(/^-(0\.?0*)$/, '$1')).join(' '))
+      }
+    }
+  }
+  return [...out].sort()
+}
+
+/** A car whose wheels, lamp and exhaust are placed by empty nodes, the way a game reads them. */
+function carDocument() {
+  const doc = boxDocument(new Float32Array(BOX.flat().map((v) => v / 1024)), 1)
+  const box = /** @type {import('@gltf-transform/core').Node} */ (doc.getRoot().listNodes()[0])
+  const scene = /** @type {import('@gltf-transform/core').Scene} */ (doc.getRoot().listScenes()[0])
+  box.setName('car')
+  scene.addChild(doc.createNode('wheel_fl').setTranslation([-0.5, 0.25, 0.75]))
+  box.addChild(doc.createNode('lamp').setTranslation([0, 0.5, 1]).setRotation([0, 1, 0, 0]))
+  const mesh = box.getMesh()
+  scene.addChild(doc.createNode('spare').setMesh(mesh).setTranslation([0, 0, 5]))
+  return doc
+}
+
+/** @param {import('@gltf-transform/core').Document} doc */
+const placed = (doc) =>
+  Object.fromEntries(
+    doc
+      .getRoot()
+      .listNodes()
+      .filter((n) => n.getName())
+      .map((n) => [n.getName(), [n.getTranslation(), n.getRotation(), n.getScale()]]),
+  )
+
 /** @param {string} name @param {Uint8Array} bytes */
 function writeTmp(name, bytes) {
   const file = path.join(TMP, name)
@@ -128,15 +238,25 @@ describe('optimizeGlb', () => {
     )
   })
 
-  it('lets prune take the empty marker with keepExtras false', async () => {
+  it.each([
+    [{}, ['anchor', 'spawn']],
+    [{ keepExtras: false }, ['anchor', 'spawn']],
+    [{ keepEmpties: false }, ['spawn']],
+    [{ keepEmpties: false, keepExtras: false }, []],
+  ])('with %o, the empty nodes left are %o', async (opts, empties) => {
     const io = await createGltfIO()
-    const file = writeTmp('no-extras.glb', await io.writeBinary(makeDocument()))
-    await optimizeGlb(file, { keepExtras: false, level: 'high' })
+    const doc = makeDocument()
+    doc
+      .getRoot()
+      .listScenes()[0]
+      ?.addChild(doc.createNode('anchor').setTranslation([0, 1, 0]))
+    const file = writeTmp('empties.glb', await io.writeBinary(doc))
+    await optimizeGlb(file, { ...opts, level: 'high' })
     const names = (await io.read(file))
       .getRoot()
       .listNodes()
       .map((n) => n.getName())
-    expect(names.sort()).toEqual(['crate-a', 'crate-b'])
+    expect(names.sort()).toEqual([...empties, 'crate-a', 'crate-b'].sort())
   })
 
   it('writes nothing on a dry run', async () => {
@@ -175,6 +295,149 @@ describe('optimizeGlb', () => {
       .listNodes()
       .map((n) => n.getName())
     expect(names.sort()).toEqual(['crate-a', 'crate-b', 'spawn'])
+  })
+
+  describe.each(/** @type {const} */ (['medium', 'high']))('at level %s', (level) => {
+    // In 64ths of a metre, and half the size: 2 m would be 128, one more than a byte holds.
+    const bytes = BOX.flat().map((v) => v / 32)
+    it.each([
+      ['whole shorts', new Int16Array(BOX.flat()), 1 / 1024, false],
+      ['whole bytes', new Int8Array(bytes), 1 / 64, false],
+      ['normalized shorts', new Int16Array(BOX.flat()), 32767 / 1024, true],
+      ['floats', new Float32Array(BOX.flat().map((v) => v / 1024)), 1, false],
+    ])('keeps the shape of a mesh stored as %s', async (name, array, scale, normalized) => {
+      const io = await createGltfIO()
+      const doc = boxDocument(array, scale, normalized)
+      const before = drawn(doc)
+      expect(before).toHaveLength(8)
+      const file = writeTmp(`${level}-${name}.glb`, await io.writeBinary(doc))
+      expect((await optimizeGlb(file, { level })).written).toBe(true)
+      expect(drawn(await io.read(file))).toEqual(before)
+    })
+  })
+
+  it('keeps an empty node that has a name, where it was, with no extras to save it', async () => {
+    const io = await createGltfIO()
+    const doc = carDocument()
+    const before = placed(doc)
+    const file = writeTmp('car.glb', await io.writeBinary(doc))
+    expect((await optimizeGlb(file)).written).toBe(true)
+    const after = placed(await io.read(file))
+    expect(Object.keys(after).sort()).toEqual(['car', 'lamp', 'spare', 'wheel_fl'])
+    for (const name of ['wheel_fl', 'lamp']) expect(after[name], name).toEqual(before[name])
+  })
+
+  it('leaves every node where it was with keepOrigins', async () => {
+    const io = await createGltfIO()
+    const doc = carDocument()
+    const [before, shape] = [placed(doc), drawn(doc)]
+    const file = writeTmp('origins.glb', await io.writeBinary(doc))
+    expect((await optimizeGlb(file, { keepOrigins: true })).written).toBe(true)
+    const result = await io.read(file)
+    expect(placed(result)).toEqual(before)
+    expect(drawn(result)).toEqual(shape)
+  })
+
+  it('counts the nodes whose origin moved: none with keepOrigins', async () => {
+    const io = await createGltfIO()
+    const file = writeTmp('moved.glb', await io.writeBinary(carDocument()))
+    // The car has a child, so its mesh gets a node of its own either way. The spare has none.
+    expect((await optimizeGlb(file, { dryRun: true })).originsMoved).toBe(1)
+    expect((await optimizeGlb(file, { dryRun: true, keepOrigins: true })).originsMoved).toBe(0)
+  })
+
+  it('stores whole numbers as they were, on a node it does not touch, beside floats it packs', async () => {
+    const io = await createGltfIO()
+    const doc = boxDocument(new Int16Array(BOX.flat()), 1 / 1024)
+    const scene = /** @type {import('@gltf-transform/core').Scene} */ (
+      doc.getRoot().listScenes()[0]
+    )
+    const glass = doc.createExtension(KHRMaterialsVolume).createVolume().setThicknessFactor(512)
+    doc.getRoot().listMaterials()[0]?.setExtension('KHR_materials_volume', glass)
+    const position = doc
+      .createAccessor()
+      .setType('VEC3')
+      .setArray(gridPositions())
+      .setBuffer(doc.getRoot().listBuffers()[0] ?? null)
+    const floor = doc
+      .createMesh('floor')
+      .addPrimitive(doc.createPrimitive().setAttribute('POSITION', position))
+    scene.addChild(doc.createNode('floor').setMesh(floor))
+    const [before, shape] = [placed(doc), drawn(doc)]
+    const file = writeTmp('beside.glb', await io.writeBinary(doc))
+    expect((await optimizeGlb(file)).originsMoved).toBe(1)
+
+    const result = await io.read(file)
+    expect(drawn(result)).toEqual(shape)
+    expect(placed(result).box).toEqual(before.box)
+    expect(placed(result).floor).not.toEqual(before.floor)
+    const box = result
+      .getRoot()
+      .listMeshes()
+      .find((m) => m.getName() === 'box')
+    const prim = box?.listPrimitives()[0]
+    expect(prim?.getAttribute('POSITION')?.getMax([])).toEqual([768, 2048, 512])
+    const volume = /** @type {import('@gltf-transform/extensions').Volume | null | undefined} */ (
+      prim?.getMaterial()?.getExtension('KHR_materials_volume')
+    )
+    expect(volume?.getThicknessFactor()).toBe(512)
+  })
+
+  it('keeps the shape of a mesh with whole numbers in one part and floats in another', async () => {
+    const io = await createGltfIO()
+    const doc = boxDocument(new Int16Array(BOX.flat()), 1 / 1024)
+    const mesh = /** @type {import('@gltf-transform/core').Mesh} */ (doc.getRoot().listMeshes()[0])
+    const position = doc
+      .createAccessor()
+      .setType('VEC3')
+      .setArray(gridPositions().map((v) => v * 1024))
+      .setBuffer(doc.getRoot().listBuffers()[0] ?? null)
+    mesh.addPrimitive(doc.createPrimitive().setAttribute('POSITION', position))
+    const shape = drawn(doc)
+    const file = writeTmp('mixed.glb', await io.writeBinary(doc))
+    expect((await optimizeGlb(file)).written).toBe(true)
+    expect(drawn(await io.read(file))).toEqual(shape)
+  })
+
+  it('moves a morph animation with the mesh when keepOrigins gives it a node of its own', async () => {
+    const io = await createGltfIO()
+    const doc = carDocument()
+    const root = doc.getRoot()
+    const [buffer = null] = root.listBuffers()
+    const spare = root.listNodes().find((n) => n.getName() === 'spare') ?? null
+    const prim = /** @type {import('@gltf-transform/core').Primitive} */ (
+      spare?.getMesh()?.listPrimitives()[0]
+    )
+    const offsets = new Float32Array(BOX.length * 3).fill(0.25)
+    prim.addTarget(
+      doc
+        .createPrimitiveTarget()
+        .setAttribute(
+          'POSITION',
+          doc.createAccessor().setType('VEC3').setArray(offsets).setBuffer(buffer),
+        ),
+    )
+    spare?.setWeights([0.5])
+    const numbers = (/** @type {number[]} */ v) =>
+      doc.createAccessor().setType('SCALAR').setArray(new Float32Array(v)).setBuffer(buffer)
+    const sampler = doc
+      .createAnimationSampler()
+      .setInput(numbers([0, 1]))
+      .setOutput(numbers([0, 1]))
+    const channel = doc
+      .createAnimationChannel()
+      .setTargetNode(spare)
+      .setTargetPath('weights')
+      .setSampler(sampler)
+    doc.createAnimation('squash').addSampler(sampler).addChannel(channel)
+    const file = writeTmp('morph.glb', await io.writeBinary(doc))
+    await optimizeGlb(file, { keepOrigins: true })
+
+    const result = (await io.read(file)).getRoot()
+    const target = result.listAnimations()[0]?.listChannels()[0]?.getTargetNode()
+    expect(target?.getMesh()).toBeTruthy()
+    expect(target?.getWeights()).toEqual([0.5])
+    expect(target?.getParentNode()?.getName()).toBe('spare')
   })
 
   it('rejects a file that is not a GLB, and a level it does not know', async () => {
@@ -291,5 +554,22 @@ describe('umm-dev gltf', () => {
     const dry = cli(['optimize', good, '--dry-run'])
     expect(dry.status).toBe(0)
     expect(dry.stdout).toContain('(dry run, not written)')
+  })
+
+  it('says when origins moved, and takes the options that decide what stays', async () => {
+    const io = await createGltfIO()
+    const bytes = await io.writeBinary(carDocument())
+    const names = async (/** @type {string} */ file) =>
+      Object.keys(placed(await io.read(file))).sort()
+
+    const plain = writeTmp('cli-car.glb', bytes)
+    expect(cli(['optimize', plain]).stdout).toMatch(/origins moved .*: 1 \(--keep-origins/)
+    expect(await names(plain)).toEqual(['car', 'lamp', 'spare', 'wheel_fl'])
+
+    const kept = writeTmp('cli-origins.glb', bytes)
+    expect(cli(['optimize', kept, '--keep-origins']).stdout).not.toContain('origins moved')
+    const bare = writeTmp('cli-bare.glb', bytes)
+    expect(cli(['optimize', bare, '--no-keep-empties']).status).toBe(0)
+    expect(await names(bare)).toEqual(['car', 'spare'])
   })
 })
