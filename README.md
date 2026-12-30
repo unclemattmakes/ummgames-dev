@@ -71,7 +71,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev store` | Make a store kit: capture, covers and icons from the game's own templates, preview cuts, a review sheet, checks against a storefront's preset, and a dated zip of the last kit | [media](docs/media.md) |
 | `umm-dev loop` | Make a site loop: a silent 720p faststart mp4 and a poster, from a cut or a store preview | [media](docs/media.md) |
 | `umm-dev loudness` | Meter audio: integrated LUFS, true peak, momentary max, checked against a target | [audio](docs/audio.md) |
-| `umm-dev gltf` | Shrink GLB files in place: dedup, weld, prune, meshopt. Never joins meshes, so node names, extras and empty anchors survive | [gltf](docs/gltf.md) |
+| `umm-dev gltf` | Shrink GLB files in place: dedup, weld, prune, meshopt. Never joins meshes, so node and material names, extras and empty anchors survive | [gltf](docs/gltf.md) |
 | `umm-dev blender` | Run a Python script in headless Blender; fail unless it reports what it built, since Blender exits 0 after a script error | [blender](docs/blender.md) |
 | `umm-dev pixel-font` | Build a game's two pixel faces, three woff2 files, from text drawings; a game lays its own letters over the kit's | [pixel-ui](docs/pixel-ui.md) |
 | `umm-dev pixel-icons` | Put a game's line icons on a pixel grid, as rows of letters, so one set of drawings serves | [pixel-ui](docs/pixel-ui.md) |

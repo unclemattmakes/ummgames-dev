@@ -33,15 +33,32 @@ function ioFrom({ core, extensions, meshopt }) {
 }
 
 /**
+ * Merge what is the same thing twice. A game may tell materials by their names (a glowing part, a kind
+ * it swaps for its own), so two that differ only in name stay two. Textures come before the materials
+ * that hold them, and materials before the meshes that wear them.
+ * @param {import('./deps.mjs').GltfDeps} deps
+ */
+function merge({ core, functions: { dedup } }) {
+  const { ACCESSOR, MATERIAL, MESH, SKIN, TEXTURE } = core.PropertyType
+  return [
+    dedup({ propertyTypes: [ACCESSOR, TEXTURE] }),
+    dedup({ propertyTypes: [MATERIAL], keepUniqueNames: true }),
+    dedup({ propertyTypes: [MESH, SKIN] }),
+  ]
+}
+
+/**
  * Shrink a GLB in place: dedup, weld, prune, then meshopt compression with quantization. Never
- * joins or flattens meshes, so every node keeps its name and its extras, empty nodes included.
+ * joins or flattens meshes, so every node keeps its name and its extras, empty nodes included, and
+ * never merges materials that differ in name.
  * Positions that are whole numbers already stay as they are, and so do their nodes. Reads a
  * KHR_meshopt_compression input by decoding it first; writes EXT_meshopt_compression. Writes
  * only when the result is smaller.
  * @param {string} file a .glb path
  * @param {{ level?: 'medium' | 'high', keepExtras?: boolean, keepEmpties?: boolean,
- *   keepOrigins?: boolean, dryRun?: boolean }} [opts]
- * @returns {Promise<{ before: number, after: number, written: boolean, originsMoved: number }>}
+ *   keepOrigins?: boolean, keepAttributes?: boolean, dryRun?: boolean }} [opts]
+ * @returns {Promise<{ before: number, after: number, written: boolean, originsMoved: number,
+ *   attributesDropped: number }>}
  */
 export async function optimizeGlb(file, opts = {}) {
   const {
@@ -49,6 +66,7 @@ export async function optimizeGlb(file, opts = {}) {
     keepExtras = true,
     keepEmpties = true,
     keepOrigins = false,
+    keepAttributes = false,
     dryRun = false,
   } = opts
   if (!OPTIMIZE_LEVELS.includes(level))
@@ -59,14 +77,23 @@ export async function optimizeGlb(file, opts = {}) {
   const khr = (json.extensionsUsed ?? []).includes('KHR_meshopt_compression')
   const plain = khr ? await decodeMeshoptGlb(input) : input
   const io = ioFrom(deps)
-  const { dedup, prune, weld } = deps.functions
+  const { prune, weld } = deps.functions
   const doc = await io.readBinary(new Uint8Array(plain))
   // Each transform logs what it removed at info level; a size line per file is enough.
   doc.setLogger(new deps.core.Logger(deps.core.Logger.Verbosity.WARN))
-  await doc.transform(dedup(), weld(), prune({ keepExtras, keepLeaves: keepEmpties }))
+  await doc.transform(...merge(deps), weld())
+  const parts = doc
+    .getRoot()
+    .listMeshes()
+    .flatMap((mesh) => mesh.listPrimitives())
+    .map((part) => ({ part, had: part.listSemantics().length }))
+  await doc.transform(prune({ keepExtras, keepAttributes, keepLeaves: keepEmpties }))
+  const attributesDropped = parts.filter(
+    ({ part, had }) => !part.isDisposed() && part.listSemantics().length < had,
+  ).length
   const originsMoved = await packGeometry(doc, deps, { level, keepOrigins })
   const out = await io.writeBinary(doc)
   const written = !dryRun && out.length < input.length
   if (written) fs.writeFileSync(file, out)
-  return { before: input.length, after: out.length, written, originsMoved }
+  return { before: input.length, after: out.length, written, originsMoved, attributesDropped }
 }

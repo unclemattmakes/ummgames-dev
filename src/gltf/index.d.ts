@@ -51,13 +51,19 @@ export interface OptimizeGlbOptions {
    */
   keepOrigins?: boolean
   /**
+   * Keep vertex attributes nothing in the file uses: UVs whose material has no texture, tangents
+   * with no normal map, a second colour. Default `false`, since an export usually carries UVs and
+   * they are large. Set it when the game puts a texture on in code.
+   */
+  keepAttributes?: boolean
+  /**
    * Keep empty nodes: no mesh, no children, no extras, such as the anchor a wheel is placed by.
    * Default `true`. When `false`, `keepExtras` still keeps those that carry extras.
    */
   keepEmpties?: boolean
   /**
-   * Keep meshes that nothing references, nodes outside the scene, and empty nodes with
-   * `keepEmpties` off, when they carry `extras`. Default `true`.
+   * Keep meshes and materials that nothing references, nodes outside the scene, and empty nodes
+   * with `keepEmpties` off, when they carry `extras`. Default `true`.
    */
   keepExtras?: boolean
   /** Measure the result but leave the file as it was. Default `false`. */
@@ -79,13 +85,18 @@ export interface OptimizeGlbResult {
    * mesh's offset. Always 0 with `keepOrigins`.
    */
   originsMoved: number
+  /**
+   * How many mesh parts (primitives) lost vertex attributes that nothing in the file used. Always
+   * 0 with `keepAttributes`.
+   */
+  attributesDropped: number
 }
 
 /**
- * Shrink a GLB in place: `dedup()`, `weld()`, `prune({ keepExtras, keepLeaves: keepEmpties })`,
- * then the steps of `meshopt({ level })`, which quantize and write EXT_meshopt_compression. It
- * never joins or flattens meshes, so every node keeps its name and its extras. Everything is drawn
- * where it was, but see `keepOrigins` for the nodes themselves. Positions that are whole numbers
+ * Shrink a GLB in place: `dedup()`, `weld()`, `prune()`, then the steps of `meshopt({ level })`,
+ * which quantize and write EXT_meshopt_compression. It never joins or flattens meshes, so every
+ * node keeps its name and its extras, and never merges materials that differ in name. Everything is
+ * drawn where it was, but see `keepOrigins` for the nodes themselves. Positions that are whole numbers
  * already (KHR_mesh_quantization) are stored as they are, and their nodes are not touched. A
  * KHR_meshopt_compression input is decoded first. The file is rewritten only when the result is
  * smaller. Rejects when the file is not a GLB.

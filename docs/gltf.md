@@ -27,7 +27,7 @@ Under npm, run it with `npx umm-dev`.
 ## `umm-dev gltf optimize`
 
 ```
-umm-dev gltf optimize <file...> [--level medium|high] [--keep-origins] [--no-keep-empties] [--no-keep-extras] [--dry-run]
+umm-dev gltf optimize <file...> [--level medium|high] [--keep-origins] [--keep-attributes] [--no-keep-empties] [--no-keep-extras] [--dry-run]
 ```
 
 Each file is a `.glb`. The passes run in this order: `dedup()`, `weld()`, `prune()`, then the steps
@@ -37,14 +37,27 @@ of `meshopt({ level })`: reorder, quantize, compress.
 |---|---|---|---|
 | `--level` | `medium` or `high` | `medium` | meshopt's compression level. `high` is smaller and slower to write. |
 | `--keep-origins` | | off | Leave every node's position, turn and scale alone, and put its mesh on an unnamed child ("Where a node's origin goes"). |
+| `--keep-attributes` | | off | Keep vertex data nothing in the file uses: UVs whose material has no texture, tangents with no normal map, a second colour. |
 | `--no-keep-empties` | | keep them | Let prune remove empty nodes: no mesh, no children. One with `extras` still stays. |
-| `--no-keep-extras` | | keep them | Let prune remove meshes, and nodes outside the scene, that nothing uses even when they carry `extras`. With `--no-keep-empties`, empty nodes with `extras` go too. |
+| `--no-keep-extras` | | keep them | Let prune remove meshes and materials that nothing uses, and nodes outside the scene, even when they carry `extras`. With `--no-keep-empties`, empty nodes with `extras` go too. |
 | `--dry-run` | | off | Print the sizes; write nothing. |
 | `-h`, `--help` | | | Print the usage. |
 
 **It never joins or flattens meshes.** Node `extras` often carry a game's tags (a collider, an
 entity, an id), and the game finds those nodes by name. Every node in the scene survives, empty ones
 included: a wheel's or a lamp's anchor is an empty node with a name and a place.
+
+**Materials that differ only in name stay apart.** A game tells a glowing part by its material's name,
+or swaps each kind for a material of its own. Two with the same name and the same values become one,
+and so do identical meshes and textures, whatever they are called.
+
+**UVs with no texture are dropped, and the command says so.** An export usually carries them, and they
+are large. A game that puts a texture on in code needs them, so it passes `--keep-attributes`:
+
+```
+public/models/hero.glb: 88214 -> 21460 bytes (24%)
+  parts that lost attributes nothing used, such as UVs: 6 (--keep-attributes keeps them)
+```
 
 **It writes only when the result is smaller.** A file optimized once has little left to give, so a
 second run usually leaves it alone and says so:
@@ -95,6 +108,7 @@ umm-dev gltf optimize public/assets/*.glb                 # every GLB in a folde
 umm-dev gltf optimize art.glb --level high                # smaller, slower to write
 umm-dev gltf optimize art.glb --dry-run                   # how much it would save
 umm-dev gltf optimize cars.glb --keep-origins             # the game places and turns these nodes
+umm-dev gltf optimize hero.glb --keep-attributes          # the game textures this one in code
 umm-dev gltf optimize art.glb --no-keep-empties           # drop anchors nothing reads
 ```
 
@@ -103,7 +117,7 @@ umm-dev gltf optimize art.glb --no-keep-empties           # drop anchors nothing
 ```js
 import { createGltfIO, decodeMeshoptGlb, optimizeGlb } from '@ummgames/dev/gltf'
 
-const { before, after, written, originsMoved } = await optimizeGlb('public/assets/level-1.glb', { level: 'high' })
+const { before, after, written } = await optimizeGlb('public/assets/level-1.glb', { level: 'high' })
 
 const io = await createGltfIO()                                 // ALL_EXTENSIONS, both meshopt codecs
 const doc = await io.readBinary(await decodeMeshoptGlb(bytes))  // bytes may be KHR_ or EXT_meshopt
@@ -113,7 +127,7 @@ const doc = await io.readBinary(await decodeMeshoptGlb(bytes))  // bytes may be 
 |---|---|
 | `createGltfIO()` | A `NodeIO` with `ALL_EXTENSIONS` and the meshopt encoder and decoder registered. Resolves once both are ready. It reads EXT_meshopt_compression; pass KHR files through `decodeMeshoptGlb` first. |
 | `decodeMeshoptGlb(glb)` | A GLB using KHR_ or EXT_meshopt_compression, as a plain GLB in a new `Buffer`. A GLB without meshopt comes back unchanged. |
-| `optimizeGlb(file, opts?)` | The pass behind the command. Resolves to `{ before, after, written, originsMoved }`, sizes in bytes. Rejects when the file is not a GLB. |
+| `optimizeGlb(file, opts?)` | The pass behind the command. Resolves to `{ before, after, written, originsMoved, attributesDropped }`, sizes in bytes. Rejects when the file is not a GLB. |
 | `GLTF_PACKAGES` | The four packages as `name@version`, the versions the kit is tested with. |
 | `MESHOPT_EXTENSIONS` | `KHR_meshopt_compression` and `EXT_meshopt_compression`. |
 | `OPTIMIZE_LEVELS` | `medium` and `high`. |
@@ -124,13 +138,15 @@ const doc = await io.readBinary(await decodeMeshoptGlb(bytes))  // bytes may be 
 |---|---|---|---|
 | `level` | `'medium'` or `'high'` | `'medium'` | meshopt's compression level. |
 | `keepOrigins` | boolean | `false` | Leave every node's transform alone and put its mesh on an unnamed child ("Where a node's origin goes"). |
+| `keepAttributes` | boolean | `false` | Keep vertex attributes nothing in the file uses, such as UVs whose material has no texture. |
 | `keepEmpties` | boolean | `true` | Keep empty nodes, such as the anchor a wheel is placed by. |
-| `keepExtras` | boolean | `true` | Keep unused meshes, nodes outside the scene, and empty nodes, when they carry `extras`. |
+| `keepExtras` | boolean | `true` | Keep unused meshes and materials, nodes outside the scene, and empty nodes, when they carry `extras`. |
 | `dryRun` | boolean | `false` | Measure the result but leave the file as it was. |
 
 `written` is `true` only when the file was rewritten: never on a dry run, and never when `after`
 is not smaller than `before`. `originsMoved` counts the nodes whose translation changed: always 0 with
-`keepOrigins`.
+`keepOrigins`. `attributesDropped` counts the mesh parts that lost vertex attributes: always 0 with
+`keepAttributes`.
 
 **The glTF packages are imported only when a function runs.** `umm-dev` itself starts without
 them, and so does a game that imports `@ummgames/dev/gltf` but never calls it. A call without
@@ -170,7 +186,8 @@ KHR_mesh_quantization, which glTF-Transform reads with `ALL_EXTENSIONS`.
   into the same array of shorts, where it rounds to -1, 0 or 1, and the shape folds up to nothing. It
   skips bytes, but rescales their node all the same. So `src/gltf/pack.mjs` runs `meshopt()`'s steps
   itself, with the same settings, and takes those meshes off their nodes while `quantize()` runs. For
-  a file without them the output is byte for byte what `meshopt()` gives.
+  a file without them the output is byte for byte what `meshopt()` gives, but for an unused material
+  with `extras`, which `meshopt()` drops.
 - **Optional peers.** The four packages are `peerDependencies` marked optional, so a game that
   never uses glTF installs none of them. The kit imports them with a dynamic `import()` inside
   each function, from the game's `node_modules`.
@@ -186,6 +203,8 @@ KHR_mesh_quantization, which glTF-Transform reads with `ALL_EXTENSIONS`.
 | The game loads the GLB with no geometry, or throws about EXT_meshopt_compression. | The loader has no meshopt decoder. | Set one: `loader.setMeshoptDecoder(MeshoptDecoder)` in three.js. |
 | An empty node is gone. | It ran with `--no-keep-empties`, or with a kit before 0.43.0, which kept only those with `extras`. | Update the kit, and run without it. |
 | A node turns about its middle, or lands in the wrong place when the game sets its position. | Its origin moved to the middle of its mesh. | Optimize the fresh export with `--keep-origins`. |
+| A texture put on in code shows as one flat colour. | The mesh has no UVs: nothing in the file used them. | Optimize the fresh export with `--keep-attributes`. |
+| Two materials became one, and a loader cannot find the other's name. | A kit before 0.44.0 merged materials that differ only in name. | Update the kit and optimize the fresh export. |
 | Every shape is flat or a point. | The export's positions were whole numbers already, and the kit was older than 0.43.0. | Update the kit and optimize the fresh export. |
 
 ## For agents
@@ -194,6 +213,7 @@ KHR_mesh_quantization, which glTF-Transform reads with `ALL_EXTENSIONS`.
   script, then commit the result. A second run has little to gain, and cannot bring an origin back.
 - **Read how the game uses a node before choosing.** If it places or turns nodes, or measures from
   them, pass `--keep-origins`. If it takes a mesh by its node's name, do not.
+- **Pass `--keep-attributes` when the game textures a model in code,** or draws with its UVs.
 - **Read the size line.** A file that did not shrink says why. Exit 1 means a file failed and the
   others still ran.
 - **Never join or flatten meshes to save more.** The game finds nodes by name and reads their

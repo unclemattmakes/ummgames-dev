@@ -25,14 +25,6 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 | `headers({ immutableAssets: true })` does not name a hashed file that another `enforce: 'post'` plugin listed after it writes, so that file keeps the default revalidating cache | List `headers()` after that plugin |
 | `licences`: the error suggests a fallback file even when the missing piece is the package's `license` field; an `include` entry that is not at `node_modules/<name>` gives a raw `ENOENT` (pnpm transitive dependencies) | Add the package as a direct dependency, or give it a fallback licence file |
 
-## glTF
-
-| Issue | Workaround |
-|---|---|
-| `gltf optimize` merges materials that differ only in name, so a loader that tells a glowing part by its material's name finds one of the two | Give them different values or different `extras`, or run the game's own passes over `createGltfIO()` |
-| `gltf optimize` drops the UVs of a mesh whose material has no texture, so a game that puts a texture on in code has none to use | Run the game's own passes, with `prune({ keepAttributes: true })` |
-| `gltf optimize` drops a material nothing uses even when it carries `extras` | Give it to a mesh |
-
 ## Pixel UI
 
 | Issue | Workaround |

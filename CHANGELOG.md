@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.44.0 (2026-12-30)
+
+`umm-dev gltf optimize` keeps material names, can keep UVs, and keeps the tagged materials it said it kept. That clears
+the three glTF lines from the known issues.
+
+- **Fixed: materials that differ only in name are no longer merged.** A loader that told a glowing part by its material's
+  name, or swapped each kind for its own, found one of the two. Identical meshes and textures are still merged.
+- **New: `--keep-attributes`** (`keepAttributes: true`) keeps vertex data nothing in the file uses, such as the UVs of a
+  model the game textures in code. Dropping them is still the default, because they are large. The command now says how
+  many parts lost some, and `optimizeGlb` returns `attributesDropped`.
+- **Fixed: an unused material that carries `extras` is kept**, as the docs said. `--no-keep-extras` drops it.
+- **Docs:** [docs/gltf.md](docs/gltf.md).
+- **To take it:** nothing to change in a game. A model with materials of the same values under different names has more
+  materials after its next export, so a game that draws once per material should merge them by what it makes of the name.
+  Every other file comes out byte for byte as 0.43.0 made it.
+
 ## 0.43.0 (2026-12-30)
 
 `umm-dev gltf optimize` no longer flattens a model that is quantized already, or loses the empty nodes a game places

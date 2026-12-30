@@ -181,6 +181,36 @@ const placed = (doc) =>
       .map((n) => [n.getName(), [n.getTranslation(), n.getRotation(), n.getScale()]]),
   )
 
+/**
+ * Four panels of the same shape, each on a node of its own, whose materials are called `names`: the same
+ * paint and extras, whatever the name. Every panel has UVs, and no material has a texture.
+ * @param {string[]} names
+ */
+function panelsDocument(names) {
+  const doc = new Document()
+  const buffer = doc.createBuffer()
+  const scene = doc.createScene('panels')
+  const uvs = gridPositions().filter((_, i) => i % 3 !== 1)
+  for (const [i, name] of names.entries()) {
+    const prim = doc
+      .createPrimitive()
+      .setAttribute(
+        'POSITION',
+        doc.createAccessor().setType('VEC3').setArray(gridPositions()).setBuffer(buffer),
+      )
+      .setAttribute(
+        'TEXCOORD_0',
+        doc.createAccessor().setType('VEC2').setArray(uvs).setBuffer(buffer),
+      )
+      .setMaterial(doc.createMaterial(name).setBaseColorFactor([1, 1, 1, 1]))
+    scene.addChild(doc.createNode(`panel-${i}`).setMesh(doc.createMesh(`m${i}`).addPrimitive(prim)))
+  }
+  return doc
+}
+
+/** @param {{ getName(): string }[]} list */
+const namesOf = (list) => list.map((p) => p.getName()).sort()
+
 /** @param {string} name @param {Uint8Array} bytes */
 function writeTmp(name, bytes) {
   const file = path.join(TMP, name)
@@ -440,6 +470,94 @@ describe('optimizeGlb', () => {
     expect(target?.getParentNode()?.getName()).toBe('spare')
   })
 
+  it('keeps materials apart that differ only in name, and still merges the rest', async () => {
+    const io = await createGltfIO()
+    const doc = panelsDocument(['glow', 'paint', 'paint', 'glow'])
+    const file = writeTmp('names.glb', await io.writeBinary(doc))
+    await optimizeGlb(file)
+    const root = (await io.read(file)).getRoot()
+    expect(namesOf(root.listMaterials())).toEqual(['glow', 'paint'])
+    // The meshes' own names do not keep them: one shape a material is left.
+    expect(root.listMeshes()).toHaveLength(2)
+    const worn = root
+      .listNodes()
+      .map((n) => [n.getName(), n.getMesh()?.listPrimitives()[0]?.getMaterial()?.getName()])
+    expect(Object.fromEntries(worn)).toEqual({
+      'panel-0': 'glow',
+      'panel-1': 'paint',
+      'panel-2': 'paint',
+      'panel-3': 'glow',
+    })
+  })
+
+  it.each(/** @type {const} */ (['medium', 'high']))(
+    'drops UVs no texture uses and says so, or keeps them with keepAttributes, at level %s',
+    async (level) => {
+      const io = await createGltfIO()
+      const bytes = await io.writeBinary(panelsDocument(['a', 'b', 'b']))
+      const semantics = async (/** @type {string} */ file) =>
+        (await io.read(file))
+          .getRoot()
+          .listMeshes()
+          .map((m) => m.listPrimitives()[0]?.listSemantics().sort())
+
+      const file = writeTmp('uvs.glb', bytes)
+      // Two parts, not three: the panels that wear b are one mesh by then.
+      expect((await optimizeGlb(file, { level })).attributesDropped).toBe(2)
+      expect(await semantics(file)).toEqual([['POSITION'], ['POSITION']])
+
+      fs.writeFileSync(file, bytes)
+      const kept = await optimizeGlb(file, { level, keepAttributes: true })
+      expect([kept.written, kept.attributesDropped]).toEqual([true, 0])
+      expect(await semantics(file)).toEqual([
+        ['POSITION', 'TEXCOORD_0'],
+        ['POSITION', 'TEXCOORD_0'],
+      ])
+      // On this flat panel u is x and v is z, wherever the packing put the corners.
+      const root = (await io.read(file)).getRoot()
+      const prim = root.listMeshes()[0]?.listPrimitives()[0]
+      const uv = /** @type {import('@gltf-transform/core').Accessor} */ (
+        prim?.getAttribute('TEXCOORD_0')
+      )
+      const at = /** @type {import('@gltf-transform/core').Accessor} */ (
+        prim?.getAttribute('POSITION')
+      )
+      expect(uv.getCount()).toBe(at.getCount())
+      const m = /** @type {import('@gltf-transform/core').Node} */ (root.listNodes()[0])
+      const [scale, move] = [m.getScale(), m.getTranslation()]
+      /** @type {number[]} */
+      const el = []
+      for (let i = 0; i < uv.getCount(); i++) {
+        const [u = 0, v = 0] = uv.getElement(i, el)
+        const [x = 0, , z = 0] = at.getElement(i, el)
+        expect(u).toBeCloseTo(x * scale[0] + move[0], 3)
+        expect(v).toBeCloseTo(z * scale[2] + move[2], 3)
+      }
+    },
+  )
+
+  it('keeps a material nothing uses when it carries extras, and only then', async () => {
+    const io = await createGltfIO()
+    const doc = panelsDocument(['paint'])
+    const root = doc.getRoot()
+    doc.createMaterial('spare').setExtras({ swap: 'night' }).setRoughnessFactor(0.2)
+    doc.createMaterial('left over').setRoughnessFactor(0.4)
+    // A glass's thickness is rescaled on a copy of its material. The one it was copied from has to go,
+    // though it carries extras too.
+    const glass = doc.createExtension(KHRMaterialsVolume).createVolume().setThicknessFactor(2)
+    root
+      .listMaterials()[0]
+      ?.setExtras({ kind: 'glass' })
+      .setExtension('KHR_materials_volume', glass)
+    const bytes = await io.writeBinary(doc)
+    const file = writeTmp('spare.glb', bytes)
+    await optimizeGlb(file)
+    expect(namesOf((await io.read(file)).getRoot().listMaterials())).toEqual(['paint', 'spare'])
+    fs.writeFileSync(file, bytes)
+    await optimizeGlb(file, { keepExtras: false })
+    expect(namesOf((await io.read(file)).getRoot().listMaterials())).toEqual(['paint'])
+  })
+
   it('rejects a file that is not a GLB, and a level it does not know', async () => {
     const file = writeTmp('text.glb', Buffer.from('not a glb at all'))
     await expect(optimizeGlb(file)).rejects.toThrow(/not a GLB/)
@@ -556,7 +674,7 @@ describe('umm-dev gltf', () => {
     expect(dry.stdout).toContain('(dry run, not written)')
   })
 
-  it('says when origins moved, and takes the options that decide what stays', async () => {
+  it('says what was moved or dropped, and takes the options that decide what stays', async () => {
     const io = await createGltfIO()
     const bytes = await io.writeBinary(carDocument())
     const names = async (/** @type {string} */ file) =>
@@ -568,6 +686,12 @@ describe('umm-dev gltf', () => {
 
     const kept = writeTmp('cli-origins.glb', bytes)
     expect(cli(['optimize', kept, '--keep-origins']).stdout).not.toContain('origins moved')
+    const uvs = await io.writeBinary(panelsDocument(['paint']))
+    const less = writeTmp('cli-uvs.glb', uvs)
+    expect(cli(['optimize', less]).stdout).toMatch(/lost attributes .*: 1 \(--keep-attributes/)
+    fs.writeFileSync(less, uvs)
+    expect(cli(['optimize', less, '--keep-attributes']).stdout).not.toContain('lost attributes')
+
     const bare = writeTmp('cli-bare.glb', bytes)
     expect(cli(['optimize', bare, '--no-keep-empties']).status).toBe(0)
     expect(await names(bare)).toEqual(['car', 'spare'])

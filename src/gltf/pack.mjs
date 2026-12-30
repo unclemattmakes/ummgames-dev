@@ -126,6 +126,9 @@ export async function packGeometry(doc, deps, { level, keepOrigins }) {
   const release = hold(doc, deps)
   const origins = root.listNodes().map((node) => ({ node, at: node.getTranslation() }))
   if (keepOrigins) hang(doc)
+  const isUsed = (/** @type {Material} */ m) =>
+    m.listParents().some((p) => !(p instanceof core.Root))
+  const used = root.listMaterials().filter(isUsed)
   // The patterns and bits are those of glTF-Transform's meshopt(). At `high` the encoder filters
   // normals and tangents itself, so they are left for it; those of morph targets it does not.
   await doc.transform(
@@ -140,13 +143,14 @@ export async function packGeometry(doc, deps, { level, keepOrigins }) {
   )
   release()
   // The clean-up quantize() would have done, after `release` so that it cannot take what was held.
+  // Of the materials, only those it put a copy in place of: one nothing used before is here because
+  // its extras kept it.
+  for (const material of used) if (!isUsed(material)) material.dispose()
   const { ACCESSOR, MATERIAL, SKIN } = core.PropertyType
   await doc.transform(
     functions.prune({
-      propertyTypes: [ACCESSOR, SKIN, MATERIAL],
+      propertyTypes: [ACCESSOR, SKIN],
       keepAttributes: true,
-      keepLeaves: true,
-      keepSolidTextures: true,
     }),
     functions.dedup({ propertyTypes: [ACCESSOR, MATERIAL, SKIN], keepUniqueNames: true }),
   )
