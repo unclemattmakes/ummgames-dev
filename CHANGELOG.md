@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.45.0 (2027-01-01)
+
+A desktop build goes to a paired Steam Machine or Deck with one command.
+
+- **New: `umm-dev steam-machine`.** It sends the packaged Windows build as Title Upload in Valve's SteamOS Devkit Client
+  does, compares every file by checksum, and lists it in Steam there for Proton Stable. It refuses while the game runs.
+  `--look` changes nothing. `--run` starts the title, and is refused while any game runs.
+- **New: the machine's address is remembered once for the PC,** in `~/.umm-dev/steam-machine.txt`, not in each game.
+- **New: `steamMachine` in `@ummgames/dev/desktop`,** for a game's own tools: run a command there, or bring files back.
+- **New config: `desktop.devkitTitle`,** the title's name on the machine. The default is the exe's name without `.exe`.
+- **Docs:** [docs/desktop.md](docs/desktop.md#umm-dev-steam-machine).
+- **To take it:** nothing to change. A game with `desktop.exe` set has the command. Pair the machine in Valve's client, then
+  run it once with `--look --at <address>`. A game with an upload script of its own can delete it: a title of the same
+  name is updated in place and keeps its saves.
+
 ## 0.44.0 (2026-12-30)
 
 `umm-dev gltf optimize` keeps material names, can keep UVs, and keeps the tagged materials it said it kept. That clears

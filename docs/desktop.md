@@ -16,6 +16,7 @@ Uploading it to Steam is [steam.md](steam.md).
 | `runtime/desktop/steam.cjs` | copied | Steamworks, optional: loads `steamworks-ffi-node` and Valve's dll, checks every value from the page |
 | `desktopBuilder` in `@ummgames/dev/desktop` | linked | The electron-builder config: the shell's files and `dist/`, no asar, the Windows `dir` target |
 | `umm-dev desktop check` and `runShellChecks` | linked | Drives the packaged exe and fails if the shell breaks |
+| `umm-dev steam-machine` and `steamMachine` | linked | Puts the packaged build on a paired Steam Machine or Deck, over the network |
 
 The shell is copied because it ships inside the exe. The game writes one small file of its own,
 `main.cjs`, that calls `startShell` with its name and settings.
@@ -268,12 +269,75 @@ Exit codes: 0 every check passed; 1 a check failed, or the exe is missing; 64 us
 
 | Key | Type | Default | What it does |
 |---|---|---|---|
-| `exe` | string | required | The packaged exe, from the game root: `'dist-electron/win-unpacked/MyGame.exe'`. |
+| `exe` | string | required | The packaged exe, from the game root: `'dist-electron/win-unpacked/MyGame.exe'`. `umm-dev steam-machine` sends the folder it is in. |
 | `envPrefix` | string | `'GAME'` | The shell's `envPrefix`. |
 | `bridge` | string | `'gameDesktop'` | The shell's `bridge`. |
 | `query` | string | `''` | The page's URL flags for every launch: `'mute=1'`. |
 | `ready` | function | the page's load | A page function, true once the game has started. |
 | `out` | string | `'captures/desktop-check'` | Stills and the check's user-data folder. |
+| `devkitTitle` | string | the exe's name without `.exe` | The title's name on a Steam Machine, and its folder there. Letters, digits, `_` and `-`, starting with a letter or digit. Set it when the exe's name has a space, or when two games have exes of the same name. |
+
+## `umm-dev steam-machine`
+
+```
+umm-dev steam-machine [--look | --run] [--at <address>]
+```
+
+Puts the packaged build on a Steam Machine or a Steam Deck on the same network, as Title Upload in
+Valve's SteamOS Devkit Client does, with the client's own rsync and key. Windows only.
+
+**Once for this PC:**
+
+1. Install the SteamOS Devkit Client from Steam (`steam://install/943760`), in Steam's own library.
+2. On the machine: Settings, System, Enable Developer Mode. Then Settings, Developer, Pair new host.
+3. In the client on this PC: Register.
+4. Say where the machine is: `pnpm exec umm-dev steam-machine --look --at <address>`. The address is
+   kept in `~/.umm-dev/steam-machine.txt` for every game, once the machine has answered. Use the
+   address and not the host name: a Deck may also be called `steamdeck`.
+
+**Then, for each build:** package the game (`electron-builder --win dir`) and run
+`pnpm exec umm-dev steam-machine`. It needs `desktop.exe` in the config, and goes in this order:
+
+1. It stops if the game is running there, from any Steam entry, before anything is written.
+2. It makes `~/devkit-game/<title>` and sends the folder the exe is in. Files an older build left
+   there are deleted. rsync prints nothing until it is done.
+3. It compares every file by checksum, and fails if one is not the same.
+4. It registers the title with Steam, for Proton Stable, and asks Steam for its list, since Steam's
+   own answer is empty. The title shows as "Devkit Game: `<title>`".
+
+| Option | What it does |
+|---|---|
+| `--look` | Say what is there, and whether this game or any game is running. Changes nothing. |
+| `--run` | Start the title there. It takes over the machine's screen, so it is refused while any game runs. |
+| `--at <address>` | Where the machine is: the first time, and when its address changes. |
+
+- **Saves are the title's own.** It gets a Proton folder of its own, so an update keeps its saves,
+  and the saves of an entry added to Steam by hand do not come along.
+- **Only the Steam account signed in on the machine** when the build is sent gets the title.
+
+Exit codes: 0 done; 1 refused, or a step failed; 64 usage, no `desktop.exe`, or a name that cannot
+be a title.
+
+### `steamMachine(options?)`
+
+From `@ummgames/dev/desktop`, for a game's own tools, such as one that brings logs back. It uses
+the same key and the same remembered address. `steamMachine({ at? })` throws when this PC has no
+key, or no address is known.
+
+| Member | What it does |
+|---|---|
+| `address` | Where the machine is. |
+| `run(command)` | Runs one command there and returns what it printed. Throws when it fails. |
+| `fetch(from, into)` | Copies files from there into a folder here. `from` starts at the machine's home folder and may hold `*`. Throws when nothing came. |
+| `sync(from, to, more?)` | Makes the folder `to` there match `from` here: **it deletes what is only there.** Returns rsync's result. |
+
+```js
+import { steamMachine } from '@ummgames/dev/desktop'
+
+// A game's user data, in whichever Proton folder Steam gave it.
+const data = '.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/Roaming/my-game'
+steamMachine().fetch(`${data}/logs/*`, 'captures/steam-machine')
+```
 
 ## The check's helpers
 
@@ -335,6 +399,9 @@ after it should empty it again.
   It reaches the package's `libraryLoader`, which is private in its types, so the version is
   pinned and a missing binding leaves Steam off. Steam starts in the main process before the
   window, after the single-instance lock, so a second launch never touches it.
+- **The Steam Machine is known by its own SSH key,** kept in `~/.ssh/known_hosts` under the name
+  `steam-machine`, whatever its address is that day. Another device that took the address is
+  refused. So a PC has one machine at a time.
 - **The kit typechecks the shell** against `electron` and `steamworks-ffi-node`, devDependencies
   here for their types only (`tsconfig.desktop.json`); no Electron binary is fetched. Both are in
   `RUNTIME_PACKAGES`, so `umm-dev copy` says when the game does not list one.
@@ -358,6 +425,10 @@ after it should empty it again.
 | `steam: off, SteamAPI_Init failed` | Steam is not running or not signed in, or the account does not own the app. Try app 480 first. |
 | `desktopBuilder: steam: koffi's Windows x64 build ... is not installed` | Package on Windows x64, or install koffi's Windows build for the target. |
 | A Timeline moment never shows | The dll predates the Timeline (the console says `no Timeline in this steam_api`), or the icon name is not one Steam knows. Use the SDK 1.61 or later dll. |
+| `no key: pair this PC in the SteamOS Devkit Client first` | The client made no key, or this is not Windows. Pair the machine (`umm-dev steam-machine`, above). |
+| `That did not work. Is the machine awake ...` | Wake it. If it is awake, its address may have changed: read it in the network settings there and pass `--at`. |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` from `umm-dev steam-machine` | The device at that address is not the machine seen before. Check the address. For a new or reinstalled machine, run `ssh-keygen -R steam-machine`, then try again. |
+| `the files are there, but Steam did not take it` | Steam is not running on the machine, or is in the middle of something. Start it and run the command again: only what differs is sent. |
 | The Steam overlay does not draw | The shell does not hook Steam's overlay into Chromium's renderer. Not supported yet. |
 
 ## For agents
@@ -369,6 +440,9 @@ after it should empty it again.
   this.
 - Never run the check on the player's own user-data folder: it writes saves. It always uses
   `<out>/user-data`.
+- Before `umm-dev steam-machine` sends or starts anything, run it with `--look`. If a game is
+  running, somebody may be playing: leave the machine alone. Never write the machine's address in a
+  tracked file.
 - Do not change `envPrefix`, `bridge`, `channel` or the save folder of a game that has shipped:
   players' saves and Steam launch options depend on them.
 - Never commit Valve's dll to this kit, or put it in a test. Unit tests use a stand-in for

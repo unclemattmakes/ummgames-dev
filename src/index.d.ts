@@ -53,7 +53,7 @@ export interface UmmDevConfig {
   loudness?: LoudnessConfig
   /** `umm-dev portal check`. docs/portal.md */
   portal?: PortalCheckConfig
-  /** `umm-dev desktop check`. docs/desktop.md */
+  /** `umm-dev desktop check` and `umm-dev steam-machine`. docs/desktop.md */
   desktop?: DesktopConfig
   /** `umm-dev decisions`. docs/decisions.md */
   decisions?: DecisionsConfig

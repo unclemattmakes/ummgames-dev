@@ -43,6 +43,7 @@ here, or upstream as an issue, never into a local patch of `node_modules`.
 | The merge driver without `%P` skips the markdown check, so it resolves any file | Always pass `%P`, as docs/agent.md shows |
 | `worktree remove <relative path>` resolves the path under `worktree.dir`, not the working directory | Pass a name, or an absolute path |
 | On a machine at 90% CPU or more, `pnpm check` times out in `tests/agent/gpu.test.mjs` (its own 15 s waits) and in other tests that spawn `umm-dev` (vitest's 5 s). `main` fails the same way | Run the check when the machine is quieter; `--testTimeout=60000` clears all but the gpu waits |
+| On a busy machine, `pnpm test:slow` can fail in `tests/testing/perf.slow.test.mjs`: the 400 ms CPU profile holds no sample of the page's own function. Seen in 1 run of 3 on 0.44.0 | Run that file again on its own: `pnpm vitest run --project slow tests/testing/perf.slow.test.mjs` |
 
 ## Runtime, presets and audio
 

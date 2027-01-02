@@ -86,6 +86,7 @@ Run `pnpm exec umm-dev help` for the list, and `umm-dev <command> --help` for a 
 | `umm-dev guard` | Repo guards: em dashes, CLAUDE.md size, a path denylist, git hooks | [guard](docs/guard.md) |
 | `umm-dev decisions` | Decision IDs from the date and a slug, so parallel sessions never clash; a check that the log and every citation agree | [decisions](docs/decisions.md) |
 | `umm-dev desktop` | `desktop check` drives a packaged desktop build and fails if the shell breaks: fullscreen keys, storage, saves, the window, Steam off | [desktop](docs/desktop.md) |
+| `umm-dev steam-machine` | Put the packaged Windows build on a paired Steam Machine or Deck over the network, compare every file, and list it in Steam there; `--look`, `--run` | [desktop](docs/desktop.md) |
 | `umm-dev steam` | `steam upload` stages the packaged Windows build and uploads it with SteamPipe; `--dry-run` stops before steamcmd | [steam](docs/steam.md) |
 | `umm-dev tapes` | Session tapes, runs sent in pieces while they are played: a local sink that runs the game's stats Worker, pull the kept pieces, list the runs, join one into a tape | [tapes](docs/tapes.md) |
 | `umm-dev perf` | `perf top` sums a CPU profile's self time by function; `perf places` measures draw calls, frame time and stills in each of the game's places, one checkout against another | [perf](docs/perf.md) |
@@ -118,7 +119,7 @@ Each section's keys and defaults are in a "Config" table on its area's page:
 | `guard` | `guard` | [guard.md](docs/guard.md) |
 | `runtime` | `copy`, `drift` | [runtime.md](docs/runtime.md) |
 | `loudness` | `loudness` | [audio.md](docs/audio.md) |
-| `desktop` | `desktop check` | [desktop.md](docs/desktop.md) |
+| `desktop` | `desktop check`, `steam-machine` | [desktop.md](docs/desktop.md) |
 | `steam` | `steam upload` | [steam.md](docs/steam.md) |
 | `tapes` | `tapes` | [tapes.md](docs/tapes.md) |
 | `pixelFont` | `pixel-font` | [pixel-ui.md](docs/pixel-ui.md) |
@@ -202,7 +203,8 @@ numbers and code from the game's source; `typescript` is an optional peer a game
 `launchGpuChrome` (the browser for any tool that draws the game), a draw counter and a pixel diff
 ([docs/perf.md](docs/perf.md)).
 `@ummgames/dev/desktop` is the linked half of the desktop shell: the electron-builder config (with
-Steam's packages when asked) and the check that drives the packaged exe; `runtime/desktop/` is the shell a game copies
+Steam's packages when asked), the check that drives the packaged exe, and `steamMachine`, the way to a paired Steam
+Machine for a game's own tools; `runtime/desktop/` is the shell a game copies
 ([docs/desktop.md](docs/desktop.md)).
 `@ummgames/dev/voice` is the shared half of a game's voice tools: ElevenLabs requests with the key
 read in one place, Scribe transcripts, the best of a few seeds by its words, ffmpeg cuts for spoken

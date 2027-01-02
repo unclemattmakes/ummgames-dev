@@ -1,8 +1,8 @@
 /**
  * `@ummgames/dev/desktop`: the linked half of the desktop shell. The shell itself
  * (`runtime/desktop/`) is copied into the game, because it ships in the package. Here: the
- * electron-builder config, and the check that drives the packaged exe. Needs Playwright in the
- * game for the check. See docs/desktop.md.
+ * electron-builder config, the check that drives the packaged exe, and the way to a paired Steam
+ * Machine. Needs Playwright in the game for the check. See docs/desktop.md.
  */
 import type { ElectronApplication, Page } from 'playwright'
 
@@ -143,6 +143,11 @@ export interface DesktopConfig {
   ready?: () => unknown
   /** Stills and the check's own user-data folder. Default `'captures/desktop-check'`. */
   out?: string
+  /**
+   * `umm-dev steam-machine`: the title's name on the machine, and its folder there. Letters,
+   * digits, `_` and `-`. Default: the exe's name without `.exe`.
+   */
+  devkitTitle?: string
 }
 
 export interface DesktopCheckOptions extends DesktopConfig {
@@ -163,3 +168,41 @@ export interface DesktopCheckOptions extends DesktopConfig {
  * missing. Returns the checks, for the game's own steps after.
  */
 export declare function runShellChecks(options: DesktopCheckOptions): Promise<Checks>
+
+/** A Steam Machine or Deck paired with this PC in Valve's SteamOS Devkit Client. */
+export interface SteamMachine {
+  /** Where it is: the `at` given, or the one remembered for this PC. */
+  address: string
+  /** Run one command there and return what it printed, trimmed. Throws when it fails. */
+  run(command: string): string
+  /**
+   * Copy files from there into a folder here, keeping their times. `from` starts at the
+   * machine's home folder, and may hold `*`. Throws when nothing came.
+   */
+  fetch(from: string, into: string): void
+  /**
+   * Make the folder `to` there match the folder `from` here, with the client's rsync: files that
+   * are only there are deleted. `more` adds rsync flags. Returns rsync's result, failed or not.
+   */
+  sync(
+    from: string,
+    to: string,
+    more?: string[],
+  ): { status: number | null; stdout: string; stderr: string; error?: Error }
+}
+
+/**
+ * The paired machine, over the client's own key. Give `at` once, or when its address changes: it
+ * is remembered for every game on this PC, in `~/.umm-dev/steam-machine.txt`, once the machine has
+ * answered. Throws when this PC has no key, or no address is known. The other options are for
+ * tests. Windows only.
+ */
+export declare function steamMachine(options?: {
+  at?: string
+  home?: string
+  env?: NodeJS.ProcessEnv
+  exec?: (
+    file: string,
+    args: string[],
+  ) => { status: number | null; stdout: string; stderr: string; error?: Error }
+}): SteamMachine
